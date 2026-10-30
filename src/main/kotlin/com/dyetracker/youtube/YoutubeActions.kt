@@ -187,12 +187,13 @@ object YoutubeActions {
 
     /**
      * Load [link] on the relay page at [currentVolume], starting it when [autoplay]. A page load
-     * resets the player's volume and the URL restores it, so the ticker counts this volume as sent.
+     * resets the player's volume and the URL restores it, so the ticker counts this volume as sent,
+     * and resends `hide()` for a while in case the player isn't on screen.
      */
     internal fun loadLink(link: YoutubeLink, autoplay: Boolean) {
         val volume = currentVolume()
         YoutubeBrowser.load(YoutubeLink.relayUrl(ConfigManager.youtubeRelayBase(), link, autoplay, volume))
-        YoutubePlaybackTicker.volumeSent(volume)
+        YoutubePlaybackTicker.loadIssued(volume)
     }
 
     /**

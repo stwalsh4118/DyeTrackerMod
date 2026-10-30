@@ -35,6 +35,13 @@ object YoutubeConstants {
     /** The player volume before the player sets one, in percent. */
     const val VOLUME_DEFAULT = 50
 
+    /**
+     * Client ticks after a page load during which a player that isn't on screen is sent `hide()`
+     * again (100 ticks, about 5 seconds). A script run while the new page is still loading is lost,
+     * and a new page plays even if the old one was hidden.
+     */
+    const val LOAD_RESYNC_TICKS = 100
+
     /** A bare YouTube video ID: 11 letters, digits, dashes or underscores. */
     val VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
 

@@ -17,6 +17,14 @@ private val SHOW_JS = relayJs("show()")
 private fun setVolumeJs(volume: Int): String = relayJs("setVolume($volume)")
 
 /**
+ * The script to run on a tick of the load resync window: [HIDE_JS] while [resyncTicksLeft] is
+ * above 0 and the player isn't [shown] or YouTube isn't [enabled], else null. Repeating `hide()`
+ * is safe: it does nothing on a page that isn't playing, and keeps what an earlier `hide()` paused.
+ */
+internal fun resyncJs(resyncTicksLeft: Int, shown: Boolean, enabled: Boolean): String? =
+    HIDE_JS.takeIf { resyncTicksLeft > 0 && (!shown || !enabled) }
+
+/**
  * The last link to load paused on join: [lastLink] parsed, when YouTube is [enabled] and no load
  * was issued this session ([loadIssued]); else null.
  */
@@ -29,8 +37,10 @@ internal fun restoreLink(enabled: Boolean, loadIssued: Boolean, lastLink: String
  * Makes YouTube playback follow what's on screen (PBI 83). Each client tick, once Chromium is ready:
  * sends the relay page `hide()` when the player stops being on screen and `show()` when it is back
  * ([YoutubePlayback.panelShown]); sends the volume when it changes; and, after a join, loads the
- * last link paused once per client session. While Chromium isn't ready it does nothing, so the
- * show state is kept until it is.
+ * last link paused once per client session. For [YoutubeConstants.LOAD_RESYNC_TICKS] after each
+ * load it also resends `hide()` while the player isn't on screen ([resyncJs]): a new page plays
+ * whatever the old one's state, and a script sent while it loads is lost. While Chromium isn't
+ * ready it does nothing, so the show state is kept, and the resync window waits, until it is.
  */
 object YoutubePlaybackTicker {
 
@@ -38,6 +48,9 @@ object YoutubePlaybackTicker {
 
     /** The volume last sent to the page, by script or in a load's URL; null before the first. */
     private var lastSentVolume: Int? = null
+
+    /** Ticks left in the resync window after the last load; 0 when none is open. */
+    private var resyncTicksLeft = 0
 
     /** True from a join with YouTube on until the restore below has had its one try. */
     private var restorePending = false
@@ -68,9 +81,13 @@ object YoutubePlaybackTicker {
         tracker.reset()
     }
 
-    /** Record that the page got [volume] (in a load's URL), so it isn't sent again. */
-    fun volumeSent(volume: Int) {
+    /**
+     * Record that a page load was issued with [volume] in its URL, so the volume isn't sent again,
+     * and open the resync window.
+     */
+    fun loadIssued(volume: Int) {
         lastSentVolume = volume
+        resyncTicksLeft = YoutubeConstants.LOAD_RESYNC_TICKS
     }
 
     private fun onJoin() {
@@ -82,10 +99,15 @@ object YoutubePlaybackTicker {
     private fun tick(client: Minecraft) {
         if (!YoutubeBrowser.isReady()) return
         restoreLastLink()
-        when (tracker.update(isShownNow(client))) {
+        val shown = isShownNow(client)
+        when (tracker.update(shown)) {
             ShowEdge.HIDE -> YoutubeBrowser.runJs(HIDE_JS)
             ShowEdge.SHOW -> YoutubeBrowser.runJs(SHOW_JS)
             null -> {}
+        }
+        if (resyncTicksLeft > 0) {
+            resyncJs(resyncTicksLeft, shown, ConfigManager.isYoutubeEnabled())?.let(YoutubeBrowser::runJs)
+            resyncTicksLeft--
         }
         val volume = YoutubeActions.currentVolume()
         if (volume != lastSentVolume) {

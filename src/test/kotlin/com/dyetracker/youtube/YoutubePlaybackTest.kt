@@ -126,7 +126,39 @@ class YoutubePlaybackTest {
         assertEquals("window.dyetracker&&window.dyetracker.pause()", pauseCommandJs(shown = false))
     }
 
+    @Test
+    fun `the load resync window lasts about 5 seconds of ticks`() {
+        assertEquals(100, YoutubeConstants.LOAD_RESYNC_TICKS)
+    }
+
+    @Test
+    fun `inside the load resync window a hidden player is sent hide again`() {
+        assertEquals(HIDE_JS, resyncJs(resyncTicksLeft = 1, shown = false, enabled = true))
+        assertEquals(
+            HIDE_JS,
+            resyncJs(resyncTicksLeft = YoutubeConstants.LOAD_RESYNC_TICKS, shown = false, enabled = true),
+        )
+    }
+
+    @Test
+    fun `inside the load resync window a shown player is left alone`() {
+        assertNull(resyncJs(resyncTicksLeft = 1, shown = true, enabled = true))
+    }
+
+    @Test
+    fun `once the load resync window has run out nothing is sent`() {
+        assertNull(resyncJs(resyncTicksLeft = 0, shown = false, enabled = true))
+        assertNull(resyncJs(resyncTicksLeft = 0, shown = false, enabled = false))
+    }
+
+    @Test
+    fun `with YouTube off inside the load resync window hide is sent`() {
+        assertEquals(HIDE_JS, resyncJs(resyncTicksLeft = 1, shown = false, enabled = false))
+        assertEquals(HIDE_JS, resyncJs(resyncTicksLeft = 1, shown = true, enabled = false))
+    }
+
     private companion object {
         const val VIDEO_ID = "dQw4w9WgXcQ"
+        const val HIDE_JS = "window.dyetracker&&window.dyetracker.hide()"
     }
 }
