@@ -21,3 +21,15 @@ const val SESSION_REPLACE_SUBCOMMAND = "replace"
 
 /** How many dyes a summary lists when the session has no focus dyes. */
 const val SESSION_SUMMARY_TOP_DYES = 3
+
+/** A session's `status` while it runs (it is then `finalizing`, then `ended`). */
+const val SESSION_STATUS_RUNNING = "running"
+
+/** How often the mod ticks a running session while connected: the API captures its gains. */
+const val SESSION_TICK_INTERVAL_MS = 5 * 60_000L
+
+/** How long after leaving a server a running session is stopped, at the time it disconnected. */
+const val SESSION_DISCONNECT_GRACE_MS = 10 * 60_000L
+
+/** How long after a manual stop the mod settles the session, if the game is still open. */
+const val SESSION_SETTLE_DELAY_MS = 5 * 60_000L
