@@ -161,6 +161,13 @@ data class ModConfig(
     val youtubeVolume: Int = YoutubeConstants.VOLUME_DEFAULT,
 
     /**
+     * True when `/dyetracker youtube remove` couldn't delete the downloaded Chromium (PBI 83), so the
+     * next start deletes it before anything can load it. Defaults to false so existing config files
+     * load unchanged.
+     */
+    val youtubeRemovePending: Boolean = false,
+
+    /**
      * Placement (position/scale/visibility) of the singleton YouTube HUD panel. Null until first
      * seeded; the YouTube feature seeds a default on startup, and existing config files without
      * this field load unchanged. See PBI-83.

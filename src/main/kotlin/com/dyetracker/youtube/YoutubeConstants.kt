@@ -54,6 +54,33 @@ object YoutubeConstants {
     /** The line when pasted text isn't a link [YoutubeLink.parse] can read. */
     const val INVALID_LINK_MESSAGE =
         "Not a YouTube link. Paste a video, playlist or live link, or an 11-character video ID."
+
+    /** The one-time Chromium download's size, as the confirm dialog names it. */
+    const val DOWNLOAD_SIZE_LABEL = "~160 MB"
+
+    /** MCEF Modern's folder in the Fabric config folder: Chromium (`jcef/`) and its profile (`cache/`). */
+    const val MCEF_DIR_NAME = "mcef-modern"
+
+    /** The file jcefmaven writes, relative to [MCEF_DIR_NAME], once Chromium's install has finished. */
+    const val INSTALL_MARKER = "jcef/install.lock"
+
+    /** The title of the dialog that asks before downloading Chromium. */
+    const val CONFIRM_TITLE = "Download Chromium?"
+
+    /** The message of the dialog that asks before downloading Chromium. */
+    const val CONFIRM_MESSAGE = "The YouTube player needs Chromium ($DOWNLOAD_SIZE_LABEL, one time). Download it now?"
+
+    /** The line when Chromium failed to start, which turns YouTube off for the session. */
+    const val FAILED_MESSAGE = "YouTube couldn't start Chromium. It may not be supported in this launcher."
+
+    /** The line when `remove` deleted Chromium. */
+    const val REMOVED_NOW = "Chromium removed."
+
+    /** The line when `remove` can't delete Chromium now (it is running, or deleting failed). */
+    const val REMOVED_ON_RESTART = "Chromium will be removed the next time Minecraft starts."
+
+    /** The line when `remove` finds nothing to delete. */
+    const val NOT_INSTALLED_MESSAGE = "Chromium isn't installed."
 }
 
 /** The relay page to load: [override] when it isn't blank, else [YoutubeConstants.RELAY_URL]. */

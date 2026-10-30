@@ -74,10 +74,10 @@ object DyeTrackerCommands {
 
     /** The `/dyetracker youtube` usage (PBI 83), shown for a bare `play`, `volume` or `seek` and in the help. */
     internal const val YOUTUBE_USAGE =
-        "/dyetracker youtube [on|off|play <link>|pause|stop|volume <0-100>|toggle|edit|seek <±seconds>]"
+        "/dyetracker youtube [on|off|play <link>|pause|stop|volume <0-100>|toggle|edit|seek <±seconds>|remove]"
 
     /** The subcommands registered under `/dyetracker youtube`, in [YOUTUBE_USAGE] order. */
-    internal val YOUTUBE_SUBCOMMANDS = listOf("on", "off", "play", "pause", "stop", "volume", "toggle", "edit", "seek")
+    internal val YOUTUBE_SUBCOMMANDS = listOf("on", "off", "play", "pause", "stop", "volume", "toggle", "edit", "seek", "remove")
 
     /** The argument of `/dyetracker youtube volume`. */
     private const val YOUTUBE_VOLUME_ARG = "percent"
@@ -656,6 +656,13 @@ object DyeTrackerCommands {
                                     1
                                 }
                         )
+                        .then(
+                            ClientCommands.literal("remove")
+                                .executes { context ->
+                                    handleYoutubeRemoveCommand(context.source)
+                                    1
+                                }
+                        )
                         // Bare `/dyetracker youtube` opens the control screen.
                         .executes { context ->
                             handleYoutubeCommand(context.source)
@@ -854,8 +861,14 @@ object DyeTrackerCommands {
         YoutubeActions.requestOpenScreen()
     }
 
+    /** `/dyetracker youtube on` (PBI 83): asks before downloading Chromium when it isn't installed. */
     private fun handleYoutubeOnCommand(source: FabricClientCommandSource) {
-        YoutubeActions.turnOn { source.sendFeedback(it) }
+        YoutubeActions.requestTurnOn { source.sendFeedback(it) }
+    }
+
+    /** `/dyetracker youtube remove` (PBI 83): delete the downloaded Chromium, now or at the next start. */
+    private fun handleYoutubeRemoveCommand(source: FabricClientCommandSource) {
+        YoutubeActions.remove { source.sendFeedback(it) }
     }
 
     private fun handleYoutubeOffCommand(source: FabricClientCommandSource) {

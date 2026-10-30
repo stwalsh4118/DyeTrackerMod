@@ -5,13 +5,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The `/dyetracker youtube` subcommand list and its usage line (tasks 83-2 to 83-5 and 83-9). */
+/** The `/dyetracker youtube` subcommand list and its usage line (tasks 83-2 to 83-6 and 83-9). */
 class YoutubeCommandsTest {
 
     @Test
-    fun `the subcommands are on, off, play, pause, stop, volume, toggle, edit and seek`() {
+    fun `the subcommands are on, off, play, pause, stop, volume, toggle, edit, seek and remove`() {
         assertEquals(
-            listOf("on", "off", "play", "pause", "stop", "volume", "toggle", "edit", "seek"),
+            listOf("on", "off", "play", "pause", "stop", "volume", "toggle", "edit", "seek", "remove"),
             DyeTrackerCommands.YOUTUBE_SUBCOMMANDS,
         )
     }
@@ -26,7 +26,7 @@ class YoutubeCommandsTest {
     @Test
     fun `the usage line reads as specified`() {
         assertEquals(
-            "/dyetracker youtube [on|off|play <link>|pause|stop|volume <0-100>|toggle|edit|seek <±seconds>]",
+            "/dyetracker youtube [on|off|play <link>|pause|stop|volume <0-100>|toggle|edit|seek <±seconds>|remove]",
             DyeTrackerCommands.YOUTUBE_USAGE,
         )
     }

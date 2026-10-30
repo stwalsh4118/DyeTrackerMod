@@ -1,6 +1,7 @@
 package com.dyetracker.youtube
 
 import com.dyetracker.client.blitBrowser
+import com.dyetracker.ui.components.ProgressBarWidget
 import com.dyetracker.ui.core.HorizontalAlignment
 import com.dyetracker.ui.core.RenderContext
 import com.dyetracker.ui.core.Size
@@ -14,7 +15,8 @@ import net.minecraft.client.Minecraft
  * themed border, sized so the video is [YoutubePanelSize.BASE_WIDTH_PX] x
  * [YoutubePanelSize.BASE_HEIGHT_PX] real pixels at placement scale 1. The border goes around the
  * video, never on it; nothing is drawn over the video. Before Chromium is ready it shows a
- * "Starting…" placeholder instead.
+ * placeholder instead: "YouTube" over where setup stands ([YoutubeBrowser.setupView]), with a
+ * progress bar while the download's percent is known.
  *
  * [scale] is the placement scale the host draws it at (already floored by
  * [YoutubePanelSize.effectiveScale]) and [guiScale] the window's GUI scale: each draw sizes the
@@ -64,7 +66,9 @@ class YoutubePanelWidget(
         }
         val view = if (YoutubeBrowser.isReady()) YoutubeBrowser.textureView() else null
         if (view == null) {
-            drawPlaceholder(ctx, videoX, videoY, STARTING_TEXT)
+            val setup = YoutubeBrowser.setupView()
+            val percent = (setup as? SetupView.Downloading)?.percent
+            drawPlaceholder(ctx, videoX, videoY, YoutubeSetupState.label(setup), percent)
             return
         }
         context.blitBrowser(view, videoX, videoY, videoX + videoGui.width, videoY + videoGui.height)
@@ -72,12 +76,22 @@ class YoutubePanelWidget(
 
     /**
      * A placeholder in the video area: a themed fill with "YouTube", over [subtitle] when there is
-     * one ("Starting…" before Chromium is ready), centered.
+     * one (where setup stands before Chromium is ready), over a progress bar at [percent] when there
+     * is one, centered.
      */
-    private fun drawPlaceholder(ctx: RenderContext, videoX: Int, videoY: Int, subtitle: String?) {
+    private fun drawPlaceholder(
+        ctx: RenderContext,
+        videoX: Int,
+        videoY: Int,
+        subtitle: String?,
+        percent: Int? = null,
+    ) {
         val context = ctx.drawContext
         UiDraw.fillRect(context, videoX, videoY, videoGui.width, videoGui.height, UiTheme.Colors.PANEL_BACKGROUND)
-        val textHeight = if (subtitle == null) font.lineHeight else font.lineHeight * 2 + UiTheme.Spacing.INNER_GAP
+        val lineStep = font.lineHeight + UiTheme.Spacing.INNER_GAP
+        var textHeight = font.lineHeight
+        if (subtitle != null) textHeight += lineStep
+        if (percent != null) textHeight += UiTheme.Spacing.INNER_GAP + UiTheme.Sizing.PROGRESS_BAR_HEIGHT
         val titleY = videoY + (videoGui.height - textHeight) / 2
         UiDraw.drawText(
             context,
@@ -90,20 +104,27 @@ class YoutubePanelWidget(
             alignment = HorizontalAlignment.CENTER,
         )
         if (subtitle == null) return
+        val subtitleY = titleY + lineStep
         UiDraw.drawText(
             context,
             font,
             subtitle,
             videoX,
-            titleY + font.lineHeight + UiTheme.Spacing.INNER_GAP,
+            subtitleY,
             UiTheme.Colors.TEXT_SECONDARY,
             availableWidth = videoGui.width,
             alignment = HorizontalAlignment.CENTER,
         )
+        if (percent == null) return
+        val barWidth = (videoGui.width * PROGRESS_WIDTH_FRACTION).toInt()
+        ProgressBarWidget(value = percent.toFloat(), width = barWidth)
+            .draw(ctx, videoX + (videoGui.width - barWidth) / 2, subtitleY + lineStep)
     }
 
     private companion object {
         const val TITLE = "YouTube"
-        const val STARTING_TEXT = "Starting…"
+
+        /** The download progress bar is this fraction of the video's width. */
+        const val PROGRESS_WIDTH_FRACTION = 0.5f
     }
 }

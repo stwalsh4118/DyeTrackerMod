@@ -56,6 +56,8 @@ class DyeTrackerModClient : ClientModInitializer {
     private var startupLoadInvoked = false
 
     override fun onInitializeClient() {
+        // Before any YouTube registration, so MCEF can't have loaded the Chromium a `remove` left (PBI 83).
+        YoutubeActions.removePendingChromium()
         HudWidgetHost.register()
         // First provider: sets this frame's HUD tint before any widget is built (PBI 76).
         SpotifyTintProvider.register()

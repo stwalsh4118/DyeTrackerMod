@@ -90,8 +90,14 @@ object YoutubePlaybackTicker {
         resyncTicksLeft = YoutubeConstants.LOAD_RESYNC_TICKS
     }
 
+    /**
+     * On join with YouTube on, start Chromium and queue the restore. Never starts a download: with
+     * Chromium missing (deleted by hand) and not already starting, it does nothing and the panel
+     * shows "Not installed".
+     */
     private fun onJoin() {
         if (!ConfigManager.isYoutubeEnabled()) return
+        if (!YoutubeBrowser.chromiumInstalled() && !YoutubeBrowser.initializationStarted()) return
         YoutubeBrowser.startInitialization()
         if (!restoreTried) restorePending = true
     }

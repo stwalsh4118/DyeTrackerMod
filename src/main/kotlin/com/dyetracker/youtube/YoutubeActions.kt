@@ -1,28 +1,30 @@
 package com.dyetracker.youtube
 
+import com.dyetracker.DyeTrackerMod
 import com.dyetracker.client.currentScreen
 import com.dyetracker.client.showScreen
 import com.dyetracker.config.ConfigManager
 import com.dyetracker.menu.MenuOpenRequest
-import net.dimaskama.mcef.api.MCEFApi.Initialization.Stage
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ChatScreen
+import net.minecraft.client.gui.screens.ConfirmScreen
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 import net.minecraft.sounds.SoundSource
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption
 
 /** The line sent when Chromium has started. */
 internal const val YOUTUBE_READY_LINE = "YouTube: ready."
 
-/** The line sent when Chromium failed to start. */
-internal const val YOUTUBE_FAILED_LINE = "YouTube: Chromium failed to start. See latest.log."
+/** The line sent when the player declines the Chromium download. */
+internal const val YOUTUBE_STAYS_OFF_LINE = "YouTube: stays off."
 
 /** The line sent when a YouTube action needs the feature on. */
 internal const val YOUTUBE_OFF_LINE = "YouTube is off. Turn it on with /dyetracker youtube on"
-
-private const val STARTING_LINE = "YouTube: starting Chromium…"
 
 private const val SEEK_LINE_PREFIX = "YouTube: seek "
 private const val SEEK_LINE_SUFFIX = " s."
@@ -48,17 +50,8 @@ internal fun seekLine(deltaSeconds: Int): String {
     return SEEK_LINE_PREFIX + sign + deltaSeconds + SEEK_LINE_SUFFIX
 }
 
-/**
- * The chat line for Chromium start-up [stage], or null for a stage with no line of its own.
- * DONE has none: MCEF also reports DONE when start-up fails, so the final line comes from the
- * start-up future ([YOUTUBE_READY_LINE] or [YOUTUBE_FAILED_LINE]).
- */
-internal fun progressLine(stage: Stage): String? = when (stage) {
-    Stage.DOWNLOADING -> "YouTube: downloading Chromium…"
-    Stage.EXTRACTING -> "YouTube: extracting Chromium…"
-    Stage.INSTALL, Stage.INITIALIZING -> STARTING_LINE
-    Stage.NOT_STARTED, Stage.DONE -> null
-}
+/** [YoutubeConstants.FAILED_MESSAGE] as a chat line. */
+private fun failedLine(): Component = Component.literal(YoutubeConstants.FAILED_MESSAGE).withStyle(ChatFormatting.RED)
 
 /**
  * The player-facing YouTube actions (PBI 83), shared by the `/dyetracker youtube` commands and,
@@ -81,33 +74,61 @@ object YoutubeActions {
 
     private val openRequest = MenuOpenRequest()
 
-    /** Where start-up progress goes, while a start-up begun by [turnOn] is reported; else null. */
+    private val confirmRequest = MenuOpenRequest()
+
+    /** Where the answer to the download dialog goes, from the [requestTurnOn] that asked for it. */
+    private var confirmFeedback: ((Component) -> Unit)? = null
+
+    /** Where the ready line goes, while a start-up begun by [turnOn] is reported; else null. */
     private var progressFeedback: ((Component) -> Unit)? = null
 
-    /** The last progress line sent, so a stage change that keeps the same line sends nothing. */
-    private var lastProgressLine: String? = null
+    /** True once a failed start-up has sent [YoutubeConstants.FAILED_MESSAGE], so it is sent once. */
+    private var failureReported = false
 
     /**
-     * Register the tick listener that opens a requested control screen and reports start-up
-     * progress. Call once at client init; it touches nothing of MCEF until the player turns
-     * YouTube on.
+     * Register the tick listener that opens a requested control screen or download dialog and
+     * reports how start-up ended. Call once at client init; it touches nothing of MCEF until the
+     * player turns YouTube on.
      */
     fun register() {
         ClientTickEvents.END_CLIENT_TICK.register { client ->
             if (openRequest.consume() && canOpenOver(client.currentScreen())) {
                 client.showScreen(YoutubeScreen(null))
             }
+            if (confirmRequest.consume()) openConfirm(client)
             reportProgress()
         }
     }
 
-    /** Turn YouTube on and start Chromium, reporting its start-up stages to [feedback]. */
+    /**
+     * Turn YouTube on as the player asked: at once when Chromium is installed or already starting,
+     * else after the download dialog ([YoutubeConstants.CONFIRM_MESSAGE]) on the next client tick,
+     * as a command can't open a screen itself. After a failed start-up this session it only sends
+     * [YoutubeConstants.FAILED_MESSAGE].
+     */
+    fun requestTurnOn(feedback: (Component) -> Unit) {
+        if (YoutubeBrowser.chromiumInstalled() || YoutubeBrowser.initializationStarted()) {
+            turnOn(feedback)
+            return
+        }
+        confirmFeedback = feedback
+        confirmRequest.request()
+    }
+
+    /**
+     * Turn YouTube on and start Chromium, sending "ready" to [feedback] once it has started. After a
+     * failed start-up this session it only sends [YoutubeConstants.FAILED_MESSAGE]: MCEF starts once
+     * per process.
+     */
     fun turnOn(feedback: (Component) -> Unit) {
+        if (YoutubeBrowser.failed()) {
+            feedback(failedLine())
+            return
+        }
         ConfigManager.setYoutubeEnabled(true)
         YoutubeBrowser.startInitialization()
         feedback(Component.literal(ON_LINE).withStyle(ChatFormatting.GREEN))
         progressFeedback = feedback
-        lastProgressLine = null
     }
 
     /**
@@ -116,12 +137,41 @@ object YoutubeActions {
      * counts as not shown again, so a later "on" doesn't resume the video this paused.
      */
     fun turnOff(feedback: (Component) -> Unit) {
-        ConfigManager.setYoutubeEnabled(false)
-        YoutubeBrowser.cancelPendingLoad()
-        progressFeedback = null
-        YoutubeBrowser.runJs(PAUSE_JS)
-        YoutubePlaybackTicker.resetShown()
+        disable()
         feedback(Component.literal(OFF_LINE).withStyle(ChatFormatting.YELLOW))
+    }
+
+    /**
+     * Delete the downloaded Chromium, turning YouTube off and pausing the video first. Deletes it
+     * now when Chromium hasn't started this session ([YoutubeSetupState.removeNow]); else, or when
+     * deleting fails, marks it for deletion at the next start ([removePendingChromium]). Sends
+     * [YoutubeConstants.NOT_INSTALLED_MESSAGE] to [feedback] when there is nothing to delete.
+     */
+    fun remove(feedback: (Component) -> Unit) {
+        val dir = YoutubeBrowser.mcefDir()
+        if (!YoutubeBrowser.chromiumInstalled() && !Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
+            feedback(Component.literal(YoutubeConstants.NOT_INSTALLED_MESSAGE).withStyle(ChatFormatting.YELLOW))
+            return
+        }
+        disable()
+        val removed = YoutubeSetupState.removeNow(YoutubeBrowser.initializationStarted()) && deleteChromium()
+        if (removed) {
+            if (ConfigManager.isYoutubeRemovePending()) ConfigManager.setYoutubeRemovePending(false)
+            feedback(Component.literal(YoutubeConstants.REMOVED_NOW).withStyle(ChatFormatting.GREEN))
+        } else {
+            ConfigManager.setYoutubeRemovePending(true)
+            feedback(Component.literal(YoutubeConstants.REMOVED_ON_RESTART).withStyle(ChatFormatting.YELLOW))
+        }
+    }
+
+    /**
+     * Delete the Chromium a `remove` left for this start, clearing the mark once it is gone; on
+     * failure it stays marked for the next start. Call first thing at client init, before MCEF can
+     * have started.
+     */
+    fun removePendingChromium() {
+        if (!ConfigManager.isYoutubeRemovePending()) return
+        if (deleteChromium()) ConfigManager.setYoutubeRemovePending(false)
     }
 
     /**
@@ -224,6 +274,62 @@ object YoutubeActions {
         openRequest.request()
     }
 
+    /**
+     * Turn YouTube off, drop a load waiting for Chromium, stop reporting start-up, pause the video
+     * and count the player as not shown.
+     */
+    private fun disable() {
+        ConfigManager.setYoutubeEnabled(false)
+        YoutubeBrowser.cancelPendingLoad()
+        progressFeedback = null
+        YoutubeBrowser.runJs(PAUSE_JS)
+        YoutubePlaybackTicker.resetShown()
+    }
+
+    /** Delete MCEF's folder; false, with a warning in the log, when that fails. */
+    private fun deleteChromium(): Boolean {
+        val dir = YoutubeBrowser.mcefDir()
+        return try {
+            deleteChromiumDir(dir)
+            true
+        } catch (e: IOException) {
+            DyeTrackerMod.warn("Could not delete Chromium at {}: {}", dir, e.message ?: e.javaClass.simpleName)
+            false
+        }
+    }
+
+    /**
+     * Open the download dialog over whatever is open, going back to that screen (none for the chat
+     * that ran the command) once the player answers.
+     */
+    private fun openConfirm(client: Minecraft) {
+        val previous = client.currentScreen().takeUnless { it is ChatScreen }
+        val dialog = ConfirmScreen(
+            { yes -> onConfirmAnswer(client, previous, yes) },
+            Component.literal(YoutubeConstants.CONFIRM_TITLE),
+            Component.literal(YoutubeConstants.CONFIRM_MESSAGE),
+        )
+        client.showScreen(dialog)
+    }
+
+    /** The download dialog's answer: [yes] turns YouTube on and starts the download; no keeps it off. */
+    private fun onConfirmAnswer(client: Minecraft, previous: Screen?, yes: Boolean) {
+        val feedback = confirmFeedback ?: ::sendToPlayer
+        confirmFeedback = null
+        if (yes) {
+            turnOn(feedback)
+        } else {
+            ConfigManager.setYoutubeEnabled(false)
+            feedback(Component.literal(YOUTUBE_STAYS_OFF_LINE).withStyle(ChatFormatting.YELLOW))
+        }
+        client.showScreen(previous)
+    }
+
+    /** Send [line] to the player's chat; dropped when not in a world. */
+    private fun sendToPlayer(line: Component) {
+        Minecraft.getInstance().player?.sendSystemMessage(line)
+    }
+
     /** True when YouTube is on; else sends the off line to [feedback] and returns false. */
     private fun requireEnabled(feedback: (Component) -> Unit): Boolean {
         if (ConfigManager.isYoutubeEnabled()) return true
@@ -234,24 +340,30 @@ object YoutubeActions {
     /** The control screen opens over no screen or the chat that ran the command, never over another screen. */
     private fun canOpenOver(screen: Screen?): Boolean = screen == null || screen is ChatScreen
 
-    /** Send the next start-up line to [progressFeedback], then the final line once start-up ends. */
+    /**
+     * Report how start-up ended: [YOUTUBE_READY_LINE] to [progressFeedback] once Chromium has
+     * started, or [YoutubeConstants.FAILED_MESSAGE] once when it failed, to [progressFeedback] or,
+     * for a start-up no command is waiting on, the player's chat. The stages in between show in the
+     * HUD panel.
+     */
     private fun reportProgress() {
-        val feedback = progressFeedback ?: return
-        val initialization = YoutubeBrowser.initialization() ?: return
-        val future = initialization.future
-        if (future.isDone) {
-            progressFeedback = null
-            val line = if (future.isCompletedExceptionally) {
-                Component.literal(YOUTUBE_FAILED_LINE).withStyle(ChatFormatting.RED)
-            } else {
-                Component.literal(YOUTUBE_READY_LINE).withStyle(ChatFormatting.GREEN)
-            }
-            feedback(line)
+        if (YoutubeBrowser.failed()) {
+            reportFailure()
             return
         }
-        val line = progressLine(initialization.stage) ?: return
-        if (line == lastProgressLine) return
-        lastProgressLine = line
-        feedback(Component.literal(line).withStyle(ChatFormatting.GRAY))
+        val feedback = progressFeedback ?: return
+        val future = YoutubeBrowser.initialization()?.future ?: return
+        // A failed future is reported once YoutubeBrowser has recorded the failure, on a later tick.
+        if (!future.isDone || future.isCompletedExceptionally) return
+        progressFeedback = null
+        feedback(Component.literal(YOUTUBE_READY_LINE).withStyle(ChatFormatting.GREEN))
+    }
+
+    private fun reportFailure() {
+        if (failureReported) return
+        failureReported = true
+        val feedback = progressFeedback ?: ::sendToPlayer
+        progressFeedback = null
+        feedback(failedLine())
     }
 }

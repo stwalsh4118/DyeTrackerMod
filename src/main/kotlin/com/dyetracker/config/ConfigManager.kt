@@ -273,6 +273,19 @@ object ConfigManager {
     }
 
     /**
+     * True when the downloaded Chromium is to be deleted at the next start (PBI 83).
+     */
+    fun isYoutubeRemovePending(): Boolean = config.youtubeRemovePending
+
+    /**
+     * Persist whether the next start deletes the downloaded Chromium, flushing to disk immediately
+     * via the standard [update] path.
+     */
+    fun setYoutubeRemovePending(pending: Boolean) {
+        update { it.copy(youtubeRemovePending = pending) }
+    }
+
+    /**
      * The dye the Discord card shows as the hunt (PBI 77), blank for none. Read by the presence
      * worker each tick.
      */
