@@ -114,6 +114,21 @@ class YoutubePlaybackTest {
     }
 
     @Test
+    fun `a restored link drops its start time so the saved spot wins (Q28)`() {
+        val video = restoreLink(enabled = true, loadIssued = false, lastLink = "https://youtu.be/$VIDEO_ID?t=120")
+        assertEquals(YoutubeLink.Video(VIDEO_ID), video)
+        assertEquals("B?v=$VIDEO_ID&autoplay=0", YoutubeLink.relayUrl("B", video!!, autoplay = false))
+        assertEquals(
+            YoutubeLink.Playlist(LIST_ID, VIDEO_ID),
+            restoreLink(
+                enabled = true,
+                loadIssued = false,
+                lastLink = "https://www.youtube.com/watch?v=$VIDEO_ID&list=$LIST_ID&t=1h2m3s",
+            ),
+        )
+    }
+
+    @Test
     fun `nothing is restored when off, after a load, or with no readable last link`() {
         assertNull(restoreLink(enabled = false, loadIssued = false, lastLink = VIDEO_ID))
         assertNull(restoreLink(enabled = true, loadIssued = true, lastLink = VIDEO_ID))
@@ -203,6 +218,7 @@ class YoutubePlaybackTest {
 
     private companion object {
         const val VIDEO_ID = "dQw4w9WgXcQ"
+        const val LIST_ID = "PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG"
         const val HIDE_JS = "window.dyetracker&&window.dyetracker.hide()"
     }
 }

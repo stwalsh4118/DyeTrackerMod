@@ -132,6 +132,14 @@ class YoutubeLinkTest {
     }
 
     @Test
+    fun `without its start a link keeps everything else`() {
+        assertEquals(Video(VIDEO_ID), Video(VIDEO_ID, 120).withoutStart())
+        assertEquals(Video(VIDEO_ID), Video(VIDEO_ID).withoutStart())
+        assertEquals(Playlist(LIST_ID, VIDEO_ID), Playlist(LIST_ID, VIDEO_ID, 3723).withoutStart())
+        assertEquals(Playlist(LIST_ID), Playlist(LIST_ID, null, 60).withoutStart())
+    }
+
+    @Test
     fun `the relay volume is clamped to 0 to 100`() {
         assertEquals("B?v=$VIDEO_ID&autoplay=0&vol=100", YoutubeLink.relayUrl("B", Video(VIDEO_ID), false, 150))
         assertEquals("B?v=$VIDEO_ID&autoplay=0&vol=0", YoutubeLink.relayUrl("B", Video(VIDEO_ID), false, -5))

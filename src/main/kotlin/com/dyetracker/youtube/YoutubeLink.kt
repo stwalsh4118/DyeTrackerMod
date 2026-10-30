@@ -10,11 +10,21 @@ import java.net.URISyntaxException
  */
 sealed interface YoutubeLink {
 
+    /**
+     * This link with no start time, so the relay page plays from the spot it saved for the video
+     * (Q28: a restore after a restart). Everything else is kept.
+     */
+    fun withoutStart(): YoutubeLink
+
     /** The video [id], from [startSeconds] when set. */
-    data class Video(val id: String, val startSeconds: Int? = null) : YoutubeLink
+    data class Video(val id: String, val startSeconds: Int? = null) : YoutubeLink {
+        override fun withoutStart(): Video = copy(startSeconds = null)
+    }
 
     /** The playlist [listId], from its video [videoId] and [startSeconds] when set. */
-    data class Playlist(val listId: String, val videoId: String? = null, val startSeconds: Int? = null) : YoutubeLink
+    data class Playlist(val listId: String, val videoId: String? = null, val startSeconds: Int? = null) : YoutubeLink {
+        override fun withoutStart(): Playlist = copy(startSeconds = null)
+    }
 
     companion object {
         private const val HTTPS_PREFIX = "https://"

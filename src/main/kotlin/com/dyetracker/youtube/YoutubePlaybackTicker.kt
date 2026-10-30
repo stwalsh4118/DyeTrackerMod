@@ -25,12 +25,13 @@ internal fun resyncJs(resyncTicksLeft: Int, shown: Boolean, enabled: Boolean): S
     HIDE_JS.takeIf { resyncTicksLeft > 0 && (!shown || !enabled) }
 
 /**
- * The last link to load paused on join: [lastLink] parsed, when YouTube is [enabled] and no load
- * was issued this session ([loadIssued]); else null.
+ * The last link to load paused on join: [lastLink] parsed, without its start time so the relay
+ * page's saved spot wins (Q28), when YouTube is [enabled] and no load was issued this session
+ * ([loadIssued]); else null.
  */
 internal fun restoreLink(enabled: Boolean, loadIssued: Boolean, lastLink: String): YoutubeLink? {
     if (!enabled || loadIssued) return null
-    return YoutubeLink.parse(lastLink)
+    return YoutubeLink.parse(lastLink)?.withoutStart()
 }
 
 /**

@@ -341,7 +341,7 @@ They work in game, not while a screen is open. A press sends nothing to chat unl
 
 **After a restart**
 
-When you join a world, the last link comes back paused where you left it.
+When you join a world, the last video comes back paused where you stopped, even if its link had a start time. A live stream comes back live: live streams don't save a position.
 
 **Settings tab**
 
@@ -356,7 +356,7 @@ The **YouTube** section has:
 
 **Remove Chromium**
 
-- `/dyetracker youtube remove`, or Settings tab → **Remove Chromium** → **Remove** (it asks first). This turns YouTube off and deletes Chromium: `Chromium removed.`
+- `/dyetracker youtube remove`, or Settings tab → **Remove Chromium** → **Remove** (it asks first). This turns YouTube off and deletes Chromium and its browser profile (YouTube's cookies and where you stopped in each video): `Chromium removed.`
 - If Chromium has started since you launched Minecraft, it can't be deleted while running. You'll see `Chromium will be removed the next time Minecraft starts.`
 - Turning YouTube on before that restart cancels the removal and keeps Chromium.
 
@@ -459,7 +459,7 @@ If you edit the file by hand, override values must be quoted strings, like `"pan
 | **Spotify (your own app)**: your currently playing track (`user-read-currently-playing` only) | The [Spotify widget](#spotify-widget) | Spotify only: straight from Spotify to your game, nothing goes to DyeTracker's servers |
 | **Chromium download**, one time, only after you turn YouTube on and confirm | Running the [YouTube player](#youtube-player) | Downloaded from Maven Central (`repo.maven.apache.org`), or from GitHub (`github.com/jcefmaven/jcefmaven`) if that fails |
 | **YouTube**: the video or playlist you play, only while the YouTube player is on | Playing it in the [YouTube player](#youtube-player) | DyeTracker's player page (`https://dyetracker.xyz/embed/youtube.html`, with the video or playlist ID in its address), and YouTube, which sees what you watch as on its website |
-| **Chromium files**: Chromium and its browser profile, including YouTube's cookies if you sign in inside the player | Running the [YouTube player](#youtube-player) | Nowhere: stored on your computer in `config/mcef-modern/` (Chromium in `jcef/`, the profile in `cache/`) |
+| **Chromium files**: Chromium and its browser profile: YouTube's cookies (set by any YouTube player, plus your login if you sign in inside the player) and where you stopped in each video you've played | Running the [YouTube player](#youtube-player) | Nowhere: stored on your computer in `config/mcef-modern/` (Chromium in `jcef/`, the profile in `cache/`) |
 
 Once you've linked your account, each time your dye progress is looked up (by the mod, the menu or the website), DyeTracker also saves the stat counters behind it on its server, at most once every 5 minutes and only when they changed. It uses them to show what you did this rotation (see [Dye widgets](#dye-widgets)), and keeps them to show your history in the in-game History tab and on your public history page on the website. This keeps happening after you unlink in the mod (see [Data storage](#data-storage)).
 
