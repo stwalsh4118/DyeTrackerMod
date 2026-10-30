@@ -315,14 +315,15 @@ It plays YouTube videos, playlists and live streams in a panel on your HUD, and 
 **Pausing**
 
 - The video pauses whenever the panel isn't on screen: F1, the panel hidden, or leaving the world. It resumes when the panel comes back, unless you paused it yourself.
-- The inventory, chat and other screens don't pause it.
+- The inventory and chat don't pause it. The DyeTracker menu does (its Theme screen and dye picker too), and the video resumes when you close the menu.
+- A link you play from the Settings tab (**YouTube link**) starts when you close the menu.
 - Turning YouTube off pauses it, and turning it back on doesn't resume it.
 - `/dyetracker youtube pause` plays or pauses while the panel is on screen. While it's hidden, it only pauses, so it never starts a video you can't see.
 
 **Seeking**
 
 - `/dyetracker youtube seek <±seconds>` moves the video back (negative) or forward, up to 3600 seconds either way. A paused video stays paused.
-- A seek does nothing before the video has started. After a video ends, seeking works only while the panel is on screen.
+- A seek does nothing until the video has played. That includes the video that comes back after a restart: it comes back cued, so play it first. After a video ends, seeking works only while the panel is on screen.
 
 **Keys**
 
@@ -333,7 +334,7 @@ Four keys in **Controls → DyeTracker**, none bound until you set one:
 - **YouTube: back 10 s**
 - **YouTube: forward 10 s**
 
-They work in game, not while a screen is open. A press sends nothing to chat unless YouTube is off.
+They work in game, not while a screen is open. A play/pause or seek press sends nothing to chat unless YouTube is off. **Open YouTube player** can show the **Download Chromium?** dialog, and your answer to it goes to chat.
 
 **Volume**
 
@@ -356,7 +357,7 @@ The **YouTube** section has:
 
 **Remove Chromium**
 
-- `/dyetracker youtube remove`, or Settings tab → **Remove Chromium** → **Remove** (it asks first). This turns YouTube off and deletes Chromium and its browser profile (YouTube's cookies and where you stopped in each video): `Chromium removed.`
+- `/dyetracker youtube remove` deletes at once, without asking. Settings tab → **Remove Chromium** → **Remove** asks first. Either one turns YouTube off and deletes Chromium and its browser profile (YouTube's cookies and where you stopped in each video): `Chromium removed.`
 - If Chromium has started since you launched Minecraft, it can't be deleted while running. You'll see `Chromium will be removed the next time Minecraft starts.`
 - Turning YouTube on before that restart cancels the removal and keeps Chromium.
 
@@ -460,6 +461,7 @@ If you edit the file by hand, override values must be quoted strings, like `"pan
 | **Chromium download**, one time, only after you turn YouTube on and confirm | Running the [YouTube player](#youtube-player) | Downloaded from Maven Central (`repo.maven.apache.org`), or from GitHub (`github.com/jcefmaven/jcefmaven`) if that fails |
 | **YouTube**: the video or playlist you play, only while the YouTube player is on | Playing it in the [YouTube player](#youtube-player) | DyeTracker's player page (`https://dyetracker.xyz/embed/youtube.html`, with the video or playlist ID in its address), and YouTube, which sees what you watch as on its website |
 | **Chromium files**: Chromium and its browser profile: YouTube's cookies (set by any YouTube player, plus your login if you sign in inside the player) and where you stopped in each video you've played | Running the [YouTube player](#youtube-player) | Nowhere: stored on your computer in `config/mcef-modern/` (Chromium in `jcef/`, the profile in `cache/`) |
+| **YouTube settings**: the last YouTube link you played and the player's volume | Bringing the last video back after a restart, and keeping your volume | Nowhere: stored on your computer in `config/dyetracker/config.json` |
 
 Once you've linked your account, each time your dye progress is looked up (by the mod, the menu or the website), DyeTracker also saves the stat counters behind it on its server, at most once every 5 minutes and only when they changed. It uses them to show what you did this rotation (see [Dye widgets](#dye-widgets)), and keeps them to show your history in the in-game History tab and on your public history page on the website. This keeps happening after you unlink in the mod (see [Data storage](#data-storage)).
 
