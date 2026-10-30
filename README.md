@@ -239,8 +239,9 @@ While a session runs, a widget shows the time, a line for each focus dye (or you
 **How it updates**
 
 - The numbers from Hypixel update about every **5 minutes** while you're on a server. The mod's own counts update at once.
-- If you restart the game or rejoin a server, the session picks up where it was.
-- It ends when you stop it, or **10 minutes** after you leave the server (at the time you left). A few minutes after you stop it, the game still open, the mod settles it once more to catch late numbers.
+- If you restart the game or rejoin a server within 10 minutes of leaving, the session picks up where it was.
+- It ends when you stop it, or **10 minutes** after you leave the server (at the time you left). If you close the game and no update arrives for about **20 minutes**, it ends at its last update.
+- If you stop it by hand and the game is still open, the mod settles it once more about 5 minutes later to catch late numbers.
 
 **Past sessions**
 
