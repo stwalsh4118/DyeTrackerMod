@@ -24,6 +24,13 @@ import kotlin.math.roundToLong
 /** One mod counter a running session gained on: its API [key], a readable [label] and how much it [gained]. */
 data class LiveCounter(val key: String, val label: String, val gained: Long)
 
+/**
+ * A session [detail] and the mod's counters ([flattenRngCounters]) when it arrived, its
+ * [localAtTick]: the HUD's live counters add only what the mod counts after that. One value, so a
+ * reader never pairs a detail with another detail's counters.
+ */
+data class CurrentSession(val detail: SessionDetail, val localAtTick: Map<String, Long>)
+
 /** Separates the segments of a counter key, as the API joins them. */
 private const val COUNTER_KEY_SEPARATOR = "."
 
@@ -126,3 +133,16 @@ internal fun counterLabel(key: String): String {
     }
     return "$group $name"
 }
+
+/**
+ * The [CurrentSession] once [detail] is the current session: null without one; [state] itself when
+ * [detail] is the very detail it holds (a failed tick keeps its session, so it keeps the counters it
+ * was measured against); else [detail] paired with the mod's counters [local] now, so gains up to
+ * its latest snapshot never also count as a local rise.
+ */
+internal fun withDetail(state: CurrentSession?, detail: SessionDetail?, local: () -> Map<String, Long>): CurrentSession? =
+    when {
+        detail == null -> null
+        state != null && state.detail === detail -> state
+        else -> CurrentSession(detail, local())
+    }

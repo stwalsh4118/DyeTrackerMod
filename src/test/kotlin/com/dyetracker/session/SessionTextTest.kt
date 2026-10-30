@@ -268,7 +268,7 @@ class SessionTextTest {
 
     // --- sessionWidgetLines --------------------------------------------------
 
-    private val running = detail(status = SESSION_STATUS_RUNNING, focusDyes = listOf("bone"))
+    private val running = CurrentSession(detail(status = SESSION_STATUS_RUNNING, focusDyes = listOf("bone")), emptyMap())
 
     @Test
     fun `widget shows the hud lines while a session runs`() {
@@ -284,7 +284,7 @@ class SessionTextTest {
         assertEquals(emptyList(), sessionWidgetLines(null, visible = true, editing = false, nowMs = 0) { emptyList() })
         assertEquals(
             emptyList(),
-            sessionWidgetLines(detail(status = "ended"), visible = true, editing = false, nowMs = 0) { emptyList() },
+            sessionWidgetLines(CurrentSession(detail(status = "ended"), emptyMap()), visible = true, editing = false, nowMs = 0) { emptyList() },
         )
     }
 

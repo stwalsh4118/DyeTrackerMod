@@ -1,6 +1,5 @@
 package com.dyetracker.session
 
-import com.dyetracker.api.SessionDetail
 import com.dyetracker.client.currentScreen
 import com.dyetracker.config.ConfigManager
 import com.dyetracker.data.PlayerRngData
@@ -19,11 +18,11 @@ import net.minecraft.client.Minecraft
 
 /**
  * Wires the session HUD widget into the UI toolkit (PBI 89). Registers a [HudWidgetRegistry]
- * provider that, each frame, builds the [sessionWidgetLines] for [GrindSessions.current]: the
- * timer on the local clock, the focus (or top 3) dye lines from the last tick, and the live
- * counters ([liveCounters]: the last tick's gains plus what the mod counted since
- * [GrindSessions.localAtTick]). With no running session it draws nothing, except in the HUD edit
- * screen, where it is a placeholder so it can still be placed.
+ * provider that, each frame, builds the [sessionWidgetLines] for [GrindSessions.currentSession]
+ * (read once, so the detail and its counters match): the timer on the local clock, the focus (or
+ * top 3) dye lines from the latest detail, and the live counters ([liveCounters]: the detail's
+ * gains plus what the mod counted since it arrived). With no running session it draws nothing,
+ * except in the HUD edit screen, where it is a placeholder so it can still be placed.
  *
  * The single [SessionWidgetConfig] placement is supplied with [SessionPlacementEditor], so the
  * widget gets drag-to-move, scroll-to-scale, visibility toggle, F1-hide, bounce and persisted
@@ -49,7 +48,7 @@ object SessionHudFeature {
         HudWidgetRegistry.register {
             val placement = ConfigManager.sessionPlacements.all().firstOrNull() ?: SessionWidgetConfig()
             val lines = sessionWidgetLines(
-                detail = GrindSessions.current,
+                session = GrindSessions.currentSession,
                 visible = placement.visible,
                 editing = Minecraft.getInstance().currentScreen() is WidgetEditScreen,
                 nowMs = System.currentTimeMillis(),
@@ -59,15 +58,9 @@ object SessionHudFeature {
         }
     }
 
-    /**
-     * [detail]'s live counters. Without a recorded tick for it (a session picked up by a command
-     * rather than a start, tick or resume) the mod's counters add nothing until its next tick.
-     */
-    private fun live(detail: SessionDetail): List<LiveCounter> {
-        val now = localCounters()
-        val atTick = GrindSessions.localAtTick?.takeIf { it.sessionId == detail.id }?.counters ?: now
-        return liveCounters(detail, atTick, now)
-    }
+    /** [session]'s live counters: its gains plus what the mod counted since the detail arrived. */
+    private fun live(session: CurrentSession): List<LiveCounter> =
+        liveCounters(session.detail, session.localAtTick, localCounters())
 
     /** The mod's counters now, flattened again only when the RNG data changed since the last frame. */
     private fun localCounters(): Map<String, Long> {

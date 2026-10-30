@@ -68,20 +68,20 @@ fun sessionHudLines(detail: SessionDetail, nowMs: Long, live: List<LiveCounter>)
 }
 
 /**
- * What the HUD widget draws: [sessionHudLines] while [detail] runs and its placement is [visible]
- * (or [editing], so a hidden widget can be shown again), with [live] asked only then; else the
- * [SESSION_HUD_PLACEHOLDER_LINES] in the edit screen, so it can be placed with no session; else
+ * What the HUD widget draws: [sessionHudLines] while [session]'s detail runs and its placement is
+ * [visible] (or [editing], so a hidden widget can be shown again), with [live] asked only then; else
+ * the [SESSION_HUD_PLACEHOLDER_LINES] in the edit screen, so it can be placed with no session; else
  * nothing.
  */
 fun sessionWidgetLines(
-    detail: SessionDetail?,
+    session: CurrentSession?,
     visible: Boolean,
     editing: Boolean,
     nowMs: Long,
-    live: (SessionDetail) -> List<LiveCounter>,
+    live: (CurrentSession) -> List<LiveCounter>,
 ): List<String> = when {
-    detail != null && detail.status == SESSION_STATUS_RUNNING && (visible || editing) ->
-        sessionHudLines(detail, nowMs, live(detail))
+    session != null && session.detail.status == SESSION_STATUS_RUNNING && (visible || editing) ->
+        sessionHudLines(session.detail, nowMs, live(session))
     editing -> SESSION_HUD_PLACEHOLDER_LINES
     else -> emptyList()
 }

@@ -17,11 +17,14 @@ import com.dyetracker.data.VisitorLogbookData
 import com.dyetracker.data.VisitorRarity
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 /**
  * Unit coverage for the session HUD's live counters (89-9): the mod's synced RNG payload flattened
  * to the API's `rng.` counter keys (nested maps, aliases, local-only data left out), the live gain
- * (the last tick's gain plus what the mod counted since, never less on a local drop), and the label.
+ * (the last tick's gain plus what the mod counted since, never less on a local drop), the label,
+ * and how a new detail is paired with the counters it is measured against.
  */
 class LiveCountersTest {
 
@@ -172,6 +175,56 @@ class LiveCountersTest {
             listOf("rng.nyanzaDye.commissionsCompleted", "rng.fossilDye.excavations", "rng.treasureDye.goodCatches"),
             live.map { it.key },
         )
+    }
+
+    @Test
+    fun `a refreshed detail with the baseline from the refresh does not count twice`() {
+        // Ticked at fossil 10; 5 excavations later a newer snapshot holds them (gain 5), and a status
+        // refresh pairs that detail with the counters then (15): only the rise after it adds.
+        val refreshed = withDetail(null, detail("rng.fossilDye.excavations" to 5.0)) {
+            mapOf("rng.fossilDye.excavations" to 15L)
+        }!!
+
+        assertEquals(5, liveCounters(refreshed.detail, refreshed.localAtTick, mapOf("rng.fossilDye.excavations" to 15L)).single().gained)
+        assertEquals(6, liveCounters(refreshed.detail, refreshed.localAtTick, mapOf("rng.fossilDye.excavations" to 16L)).single().gained)
+    }
+
+    // --- withDetail ----------------------------------------------------------
+
+    @Test
+    fun `withDetail pairs a new detail with the counters now`() {
+        val old = CurrentSession(detail(), mapOf("rng.fossilDye.excavations" to 10L))
+        val fresh = detail("rng.fossilDye.excavations" to 5.0)
+
+        val next = withDetail(old, fresh) { mapOf("rng.fossilDye.excavations" to 15L) }
+
+        assertEquals(CurrentSession(fresh, mapOf("rng.fossilDye.excavations" to 15L)), next)
+    }
+
+    @Test
+    fun `withDetail re-pairs a new detail of the same session`() {
+        val old = CurrentSession(detail(), mapOf("rng.fossilDye.excavations" to 10L))
+
+        val next = withDetail(old, detail()) { mapOf("rng.fossilDye.excavations" to 15L) }
+
+        assertEquals(mapOf("rng.fossilDye.excavations" to 15L), next?.localAtTick)
+    }
+
+    @Test
+    fun `withDetail keeps the baseline when the detail it holds is set again`() {
+        val held = detail()
+        val old = CurrentSession(held, mapOf("rng.fossilDye.excavations" to 10L))
+
+        val next = withDetail(old, held) { error("a kept detail must not read the counters again") }
+
+        assertSame(old, next)
+    }
+
+    @Test
+    fun `withDetail of no detail is no session`() {
+        val old = CurrentSession(detail(), emptyMap())
+
+        assertNull(withDetail(old, null) { error("no detail must not read the counters") })
     }
 
     // --- counterLabel --------------------------------------------------------
