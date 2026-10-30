@@ -146,3 +146,16 @@ internal fun withDetail(state: CurrentSession?, detail: SessionDetail?, local: (
         state != null && state.detail === detail -> state
         else -> CurrentSession(detail, local())
     }
+
+/**
+ * The detail a refresh of the running session leaves: [held] when [fetched] is the same session in
+ * the same status at the same latest snapshot (its gains are [held]'s, so [withDetail] keeps the
+ * counters [held] is measured against and nothing the mod counted since drops off the HUD), else
+ * [fetched].
+ */
+internal fun refreshedDetail(held: SessionDetail?, fetched: SessionDetail?): SessionDetail? =
+    if (held != null && fetched != null && held.id == fetched.id && held.status == fetched.status && held.to == fetched.to) {
+        held
+    } else {
+        fetched
+    }

@@ -58,8 +58,11 @@ object SessionHudFeature {
         }
     }
 
-    /** [session]'s live counters: its gains plus what the mod counted since the detail arrived. */
-    private fun live(session: CurrentSession): List<LiveCounter> =
+    /**
+     * [session]'s live counters: its gains plus what the mod counted since the detail arrived. Also
+     * the menu's Sessions tab's; render thread only, like the [localCounters] cache.
+     */
+    internal fun live(session: CurrentSession): List<LiveCounter> =
         liveCounters(session.detail, session.localAtTick, localCounters())
 
     /** The mod's counters now, flattened again only when the RNG data changed since the last frame. */

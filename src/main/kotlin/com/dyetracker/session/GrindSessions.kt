@@ -28,8 +28,9 @@ import java.util.concurrent.TimeoutException
 
 /**
  * The player's grind session (PBI 89): start, replace, stop and status for
- * `/dyetracker session`. Linked players only, one session at a time. Network calls run on an IO
- * scope, one flow at a time, and every chat reply is posted to the client thread.
+ * `/dyetracker session` and the menu's Sessions tab, which also refreshes it. Linked players only,
+ * one session at a time. Network calls run on an IO scope, one flow at a time, and every chat reply
+ * is posted to the client thread.
  *
  * [current] is the session last seen from the API, in memory only, held in [currentSession] with the
  * mod's own counters when it arrived, for the HUD's live counters.
@@ -89,6 +90,15 @@ object GrindSessions {
     /** Print the running session's summary. */
     fun status(feedback: (Component) -> Unit) {
         launchFlow("status", feedback) { statusFlow(feedback) }
+    }
+
+    /**
+     * Load the running session into [current] without a tick, for the menu's Sessions tab; with none
+     * running, [current] is cleared. Says nothing in chat: an unlinked player gets no prompt, and a
+     * failure is logged and keeps [current].
+     */
+    fun refresh() {
+        launchFlow("refresh", feedback = {}) { refreshFlow() }
     }
 
     /** Prompt an unlinked player to link; otherwise run [flow] off the client thread. */
@@ -200,6 +210,14 @@ object GrindSessions {
                 current = session
                 if (session == null) post(feedback, gray(NO_SESSION_TEXT)) else postSummary(session, feedback)
             }
+        }
+    }
+
+    /** [current] as the API has it now; the same session at the same snapshot keeps its counters ([refreshedDetail]). */
+    private fun refreshFlow() {
+        when (val result = ApiClient.fetchCurrentSession()) {
+            is ApiClient.ApiResult.Error -> DyeTrackerMod.warn("Session refresh failed: {}", result.message)
+            is ApiClient.ApiResult.Success -> current = refreshedDetail(current, result.data.session)
         }
     }
 
