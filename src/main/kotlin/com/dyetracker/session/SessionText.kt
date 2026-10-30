@@ -10,8 +10,8 @@ import kotlin.math.roundToLong
 
 /*
  * Chat text for grind sessions (PBI 89): the duration, the stop/status summary, the start and
- * already-running lines, and the `start` argument parser. Pure, so it is unit-tested without a
- * client.
+ * already-running lines, and the `start` argument parser; and the session HUD widget's lines. Pure,
+ * so it is unit-tested without a client.
  */
 
 private const val MINUTES_PER_HOUR = 60L
@@ -21,6 +21,12 @@ private const val UNDER_A_MINUTE_TEXT = "<1m"
 
 /** A focus dye the session has no gain for yet. */
 private const val NO_GAIN_TEXT = "no gain yet"
+
+/** Separates the parts of a HUD dye line. */
+private const val HUD_PART_SEPARATOR = " · "
+
+/** The HUD widget's lines in the edit screen with no session running, so it can be placed. */
+private val SESSION_HUD_PLACEHOLDER_LINES = listOf("Session 0m", "Focus dyes show here")
 
 /** Splits the `start` argument into dye ids. */
 private val FOCUS_SEPARATOR = Regex("\\s+")
@@ -44,17 +50,56 @@ fun formatDuration(ms: Long): String {
  */
 fun sessionSummaryLines(detail: SessionDetail): List<String> {
     val header = "Session ${formatDuration(detail.durationMs)}" + (detail.profileName?.let { " on $it" } ?: "")
-    val dyeLines = if (detail.focusDyes.isNotEmpty()) {
+    return listOf(header) + dyeLines(detail, ::gainLine)
+}
+
+/**
+ * The HUD widget's lines for the running [detail] at [nowMs]: `Session <duration>` from its start
+ * on the local clock, then the dyes as in [sessionSummaryLines] but as [hudGainLine]s, then each of
+ * [live] that gained, `<label> +<gained>`, at most [SESSION_HUD_MAX_COUNTER_LINES].
+ */
+fun sessionHudLines(detail: SessionDetail, nowMs: Long, live: List<LiveCounter>): List<String> {
+    val header = "Session ${formatDuration(nowMs - detail.startedAt)}"
+    val counterLines = live
+        .filter { it.gained > 0 }
+        .take(SESSION_HUD_MAX_COUNTER_LINES)
+        .map { "${it.label} +${it.gained}" }
+    return listOf(header) + dyeLines(detail, ::hudGainLine) + counterLines
+}
+
+/**
+ * What the HUD widget draws: [sessionHudLines] while [detail] runs and its placement is [visible]
+ * (or [editing], so a hidden widget can be shown again), with [live] asked only then; else the
+ * [SESSION_HUD_PLACEHOLDER_LINES] in the edit screen, so it can be placed with no session; else
+ * nothing.
+ */
+fun sessionWidgetLines(
+    detail: SessionDetail?,
+    visible: Boolean,
+    editing: Boolean,
+    nowMs: Long,
+    live: (SessionDetail) -> List<LiveCounter>,
+): List<String> = when {
+    detail != null && detail.status == SESSION_STATUS_RUNNING && (visible || editing) ->
+        sessionHudLines(detail, nowMs, live(detail))
+    editing -> SESSION_HUD_PLACEHOLDER_LINES
+    else -> emptyList()
+}
+
+/**
+ * A line per focus dye of [detail] in [line]'s form (`<Name>: no gain yet` without a gain), or with
+ * no focus the top [SESSION_SUMMARY_TOP_DYES] gains by chance.
+ */
+private fun dyeLines(detail: SessionDetail, line: (SessionDyeGain) -> String): List<String> =
+    if (detail.focusDyes.isNotEmpty()) {
         val gains = detail.dyes.associateBy { it.dyeId }
-        detail.focusDyes.map { dyeId -> gains[dyeId]?.let(::gainLine) ?: "${DyeCatalog.displayNameOr(dyeId)}: $NO_GAIN_TEXT" }
+        detail.focusDyes.map { dyeId -> gains[dyeId]?.let(line) ?: "${DyeCatalog.displayNameOr(dyeId)}: $NO_GAIN_TEXT" }
     } else {
         detail.dyes
             .sortedByDescending { it.chance ?: Double.NEGATIVE_INFINITY }
             .take(SESSION_SUMMARY_TOP_DYES)
-            .map(::gainLine)
+            .map(line)
     }
-    return listOf(header) + dyeLines
-}
 
 /**
  * One gain as `<Name>: <work> (<perHour>/h), +<chance>`; the rate is left out without
@@ -62,10 +107,26 @@ fun sessionSummaryLines(detail: SessionDetail): List<String> {
  * the dye progress widget's rotation line ([rotationPercentText]).
  */
 private fun gainLine(gain: SessionDyeGain): String {
-    val rate = gain.perHour?.let { " (${String.format(Locale.ROOT, "%,d", it.roundToLong())}/h)" } ?: ""
+    val rate = gain.perHour?.let { " (${perHourText(it)}/h)" } ?: ""
     val chance = gain.chance?.let { ", +${rotationPercentText(it)}" } ?: ""
     return "${DyeCatalog.displayNameOr(gain.dyeId)}: ${gain.work}$rate$chance"
 }
+
+/**
+ * One gain on the HUD as `<Name>: <work> · <perHour>/h · +<chance>`, leaving out a part it has
+ * none of (`<Name>: no gain yet` with none at all).
+ */
+private fun hudGainLine(gain: SessionDyeGain): String {
+    val parts = listOfNotNull(
+        gain.work.ifEmpty { null },
+        gain.perHour?.let { "${perHourText(it)}/h" },
+        gain.chance?.let { "+${rotationPercentText(it)}" },
+    )
+    return "${DyeCatalog.displayNameOr(gain.dyeId)}: ${parts.ifEmpty { listOf(NO_GAIN_TEXT) }.joinToString(HUD_PART_SEPARATOR)}"
+}
+
+/** A rate per hour with thousands separators and no decimals (`2,400`). */
+private fun perHourText(perHour: Double): String = String.format(Locale.ROOT, "%,d", perHour.roundToLong())
 
 /** The start confirmation: `Session started on <profile>`, then ` — focus: <names>` with focus dyes. */
 fun sessionStartedText(profileName: String, focus: List<String>): String {

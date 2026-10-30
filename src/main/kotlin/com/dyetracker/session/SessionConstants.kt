@@ -33,3 +33,9 @@ const val SESSION_DISCONNECT_GRACE_MS = 10 * 60_000L
 
 /** How long after a manual stop the mod settles the session, if the game is still open. */
 const val SESSION_SETTLE_DELAY_MS = 5 * 60_000L
+
+/** The session HUD widget's placement id (its persistence and edit-screen key). */
+const val SESSION_WIDGET_ID = "session"
+
+/** How many live counter lines the session HUD widget shows at most. */
+const val SESSION_HUD_MAX_COUNTER_LINES = 4
