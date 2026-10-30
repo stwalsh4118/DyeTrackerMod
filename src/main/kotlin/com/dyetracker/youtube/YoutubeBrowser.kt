@@ -1,6 +1,7 @@
 package com.dyetracker.youtube
 
 import com.dyetracker.DyeTrackerMod
+import com.dyetracker.config.ConfigManager
 import com.mojang.blaze3d.platform.cursor.CursorType
 import net.dimaskama.mcef.api.MCEFApi
 import net.dimaskama.mcef.api.MCEFBrowser
@@ -8,6 +9,12 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
+
+/**
+ * The load to apply once Chromium is ready: [pendingUrl], unless YouTube was turned off while it
+ * waited ([enabled] false), so a video never starts with the feature off.
+ */
+internal fun pendingLoadToApply(enabled: Boolean, pendingUrl: String?): String? = pendingUrl?.takeIf { enabled }
 
 /**
  * Owns the one MCEF Modern (Chromium) browser that plays YouTube (PBI 83). Nothing here touches
@@ -139,6 +146,11 @@ object YoutubeBrowser {
         browser?.onCharTyped(event)
     }
 
+    /** Forget a load waiting for Chromium to be ready, so it never applies. */
+    fun cancelPendingLoad() {
+        pendingUrl = null
+    }
+
     /** Close the browser, at client stop. MCEF disposes its Chromium app itself. */
     fun close() {
         val current = browser ?: return
@@ -152,9 +164,9 @@ object YoutubeBrowser {
     }
 
     private fun applyPendingLoad() {
-        val url = pendingUrl ?: return
+        val url = pendingLoadToApply(ConfigManager.isYoutubeEnabled(), pendingUrl)
         pendingUrl = null
-        load(url)
+        if (url != null) load(url)
     }
 
     /** [event] moved to browser pixel ([x], [y]): MCEF reads the position from the event. */

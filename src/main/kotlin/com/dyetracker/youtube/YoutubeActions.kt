@@ -78,9 +78,14 @@ object YoutubeActions {
         lastProgressLine = null
     }
 
-    /** Turn YouTube off and pause the video. */
+    /**
+     * Turn YouTube off and pause the video. A load still waiting for Chromium is dropped and
+     * start-up progress stops being reported, so nothing plays or reports after "off".
+     */
     fun turnOff(feedback: (Component) -> Unit) {
         ConfigManager.setYoutubeEnabled(false)
+        YoutubeBrowser.cancelPendingLoad()
+        progressFeedback = null
         YoutubeBrowser.runJs(PAUSE_JS)
         feedback(Component.literal(OFF_LINE).withStyle(ChatFormatting.YELLOW))
     }
