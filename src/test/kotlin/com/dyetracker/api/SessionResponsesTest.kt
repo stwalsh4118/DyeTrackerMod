@@ -158,6 +158,19 @@ class SessionResponsesTest {
     }
 
     @Test
+    fun `disconnected stop request encodes the reason and end time`() {
+        val request = SessionStopRequest("disconnected", 1_700_000_000_000)
+
+        val encoded: JsonObject = json.parseToJsonElement(json.encodeToString(request)).jsonObject
+
+        val expected = buildJsonObject {
+            put("reason", "disconnected")
+            put("endedAt", 1_700_000_000_000)
+        }
+        assertEquals(expected, encoded)
+    }
+
+    @Test
     fun `error result keeps the status code and the error code`() {
         val body = """{"error":"SESSION_OPEN","message":"A session is already running","status":409}"""
 

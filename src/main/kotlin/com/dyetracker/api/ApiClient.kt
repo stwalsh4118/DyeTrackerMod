@@ -34,11 +34,14 @@ object ApiClient {
     /** Per-request timeout for the read-side GET calls. */
     private const val GET_REQUEST_TIMEOUT_SECONDS = 15L
 
-    /** Per-request timeout for the session write calls (start, stop). */
+    /** Per-request timeout for the session write calls (start, stop, tick, settle). */
     private const val POST_REQUEST_TIMEOUT_SECONDS = 30L
 
     /** The grind-session routes (PBI 89), all owner only. */
     private const val SESSIONS_PATH = "/api/v1/sessions"
+
+    /** The stop `reason` for a session ended because the player left the server. */
+    private const val DISCONNECTED_REASON = "disconnected"
 
     /** An empty JSON body, for a POST that takes no fields. */
     private const val EMPTY_JSON_BODY = "{}"
@@ -636,6 +639,65 @@ object ApiClient {
         DyeTrackerMod.info("API: POST {} (stopping session)", url)
 
         return sendAuthed("stopSession", HttpURLConnection.HTTP_OK) {
+            HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .POST(HttpRequest.BodyPublishers.ofString(EMPTY_JSON_BODY))
+                .timeout(Duration.ofSeconds(POST_REQUEST_TIMEOUT_SECONDS))
+        }
+    }
+
+    /**
+     * Tick running grind session [id] with `POST /api/v1/sessions/:id/tick` (200 → the session,
+     * with a new capture unless the last was under 4 minutes ago). Requires authentication. A 404
+     * `SESSION_NOT_FOUND` or 409 `SESSION_ENDED` means it no longer runs. Never throws — returns
+     * [ApiResult.Error] on another status / network failure.
+     */
+    fun tickSession(id: Long): ApiResult<SessionDetail> {
+        val url = "${ConfigManager.config.apiUrl}$SESSIONS_PATH/$id/tick"
+
+        DyeTrackerMod.info("API: POST {} (ticking session)", url)
+
+        return sendAuthed("tickSession", HttpURLConnection.HTTP_OK) {
+            HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .POST(HttpRequest.BodyPublishers.ofString(EMPTY_JSON_BODY))
+                .timeout(Duration.ofSeconds(POST_REQUEST_TIMEOUT_SECONDS))
+        }
+    }
+
+    /**
+     * End grind session [id] because the player left the server, with `POST
+     * /api/v1/sessions/:id/stop` and `{ "reason": "disconnected", "endedAt": endedAtMs }` (200 →
+     * the ended session, no capture). Requires authentication. A 404 `SESSION_NOT_FOUND` or 409
+     * `SESSION_ENDED` means it is already gone. Never throws — returns [ApiResult.Error] on
+     * another status / network failure.
+     */
+    fun stopSessionDisconnected(id: Long, endedAtMs: Long): ApiResult<SessionDetail> {
+        val url = "${ConfigManager.config.apiUrl}$SESSIONS_PATH/$id/stop"
+        val body = json.encodeToString(SessionStopRequest(DISCONNECTED_REASON, endedAtMs))
+
+        DyeTrackerMod.info("API: POST {} (stopping disconnected session, endedAt={})", url, endedAtMs)
+
+        return sendAuthed("stopSessionDisconnected", HttpURLConnection.HTTP_OK) {
+            HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .timeout(Duration.ofSeconds(POST_REQUEST_TIMEOUT_SECONDS))
+        }
+    }
+
+    /**
+     * Settle stopped grind session [id] with `POST /api/v1/sessions/:id/settle` (200 → the ended
+     * session, with its final capture). Requires authentication. A 409 `SESSION_NOT_SETTLEABLE`
+     * means it isn't finalizing. Never throws — returns [ApiResult.Error] on another status /
+     * network failure.
+     */
+    fun settleSession(id: Long): ApiResult<SessionDetail> {
+        val url = "${ConfigManager.config.apiUrl}$SESSIONS_PATH/$id/settle"
+
+        DyeTrackerMod.info("API: POST {} (settling session)", url)
+
+        return sendAuthed("settleSession", HttpURLConnection.HTTP_OK) {
             HttpRequest.newBuilder()
                 .uri(URI.create(url))
                 .POST(HttpRequest.BodyPublishers.ofString(EMPTY_JSON_BODY))

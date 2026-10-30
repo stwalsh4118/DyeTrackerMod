@@ -24,6 +24,16 @@ data class SessionStartRequest(
 )
 
 /**
+ * Request body for `POST /api/v1/sessions/:id/stop` when the player left the server: end the
+ * session for [reason] (`disconnected`) at [endedAt] (epoch ms, when they left), without a capture.
+ */
+@Serializable
+data class SessionStopRequest(
+    val reason: String,
+    val endedAt: Long
+)
+
+/**
  * One dye the player made progress on during a session: its [work] (e.g. `1,200 skeletons`), the
  * [chance] (percent) of dropping it from that work, the raw [workCount] and its [perHour] rate.
  * [chance], [workCount] and [perHour] are null when the dye has none.
