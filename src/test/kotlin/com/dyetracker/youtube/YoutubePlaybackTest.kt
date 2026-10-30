@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 /**
  * The pause rules and volume of task 83-5: when the panel counts as shown, the effective volume,
  * the show/hide edge tracker, the link restored on join, and which script `pause` sends; and the
- * relative seek of task 83-9.
+ * relative seek of task 83-9; the volume slider's mapping of task 83-7.
  */
 class YoutubePlaybackTest {
 
@@ -183,6 +183,22 @@ class YoutubePlaybackTest {
         assertEquals("YouTube: seek +10 s.", seekLine(10))
         assertEquals("YouTube: seek -30 s.", seekLine(-30))
         assertEquals("YouTube: seek 0 s.", seekLine(0))
+    }
+
+    @Test
+    fun `the volume slider's value maps to a whole percent, clamped to 0-100`() {
+        assertEquals(0, YoutubePlayback.percentFromSlider(0.0))
+        assertEquals(50, YoutubePlayback.percentFromSlider(0.5))
+        assertEquals(56, YoutubePlayback.percentFromSlider(0.555))
+        assertEquals(100, YoutubePlayback.percentFromSlider(1.2))
+        assertEquals(0, YoutubePlayback.percentFromSlider(-1.0))
+    }
+
+    @Test
+    fun `a volume percent maps to the slider's value, clamped to 0-1`() {
+        assertEquals(0.5, YoutubePlayback.sliderFromPercent(50))
+        assertEquals(1.0, YoutubePlayback.sliderFromPercent(150))
+        assertEquals(0.0, YoutubePlayback.sliderFromPercent(-3))
     }
 
     private companion object {

@@ -20,6 +20,9 @@ object YoutubeConstants {
     /** The control screen's link field height, in GUI pixels. */
     const val LINK_FIELD_HEIGHT = 20
 
+    /** The most characters a YouTube link field (control screen or Settings) takes. */
+    const val LINK_FIELD_MAX_LENGTH = 512
+
     /** The player's aspect ratio, width part. */
     const val ASPECT_W = 16
 

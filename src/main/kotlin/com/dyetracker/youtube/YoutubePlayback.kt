@@ -6,6 +6,12 @@ object YoutubePlayback {
     private const val MASTER_MIN = 0f
     private const val MASTER_MAX = 1f
 
+    /** The volume slider's lowest value. */
+    private const val SLIDER_MIN = 0.0
+
+    /** The volume slider's highest value. */
+    private const val SLIDER_MAX = 1.0
+
     /**
      * Whether the player is on screen: YouTube is [enabled], the player is [inWorld], and either the
      * control screen is open ([controlScreenOpen]) or the HUD panel is drawn (not [hudHidden] by F1,
@@ -27,6 +33,17 @@ object YoutubePlayback {
         val percent = volumePercent.coerceIn(YoutubeConstants.VOLUME_MIN, YoutubeConstants.VOLUME_MAX)
         return Math.round(percent * master.coerceIn(MASTER_MIN, MASTER_MAX))
     }
+
+    /**
+     * The volume percent for the Settings volume slider's [value] (clamped to 0–1), rounded half
+     * up to a whole percent.
+     */
+    fun percentFromSlider(value: Double): Int =
+        Math.round(value.coerceIn(SLIDER_MIN, SLIDER_MAX) * YoutubeConstants.VOLUME_MAX).toInt()
+
+    /** The Settings volume slider's value for a volume [percent] (clamped to 0–100). */
+    fun sliderFromPercent(percent: Int): Double =
+        percent.coerceIn(YoutubeConstants.VOLUME_MIN, YoutubeConstants.VOLUME_MAX) / YoutubeConstants.VOLUME_MAX.toDouble()
 
     /**
      * Script that moves the video [deltaSeconds] from where it is (negative is back), clamped to

@@ -168,7 +168,7 @@ class YoutubeScreen(private val parent: Screen?) : Screen(Component.literal(TITL
     private fun addLinkField() {
         val rect = youtubeLinkFieldRect(player)
         val field = EditBox(font, rect.x, rect.y, rect.width, rect.height, Component.literal(LINK_FIELD_LABEL))
-        field.setMaxLength(LINK_FIELD_MAX_LENGTH)
+        field.setMaxLength(YoutubeConstants.LINK_FIELD_MAX_LENGTH)
         field.setHint(Component.literal(LINK_FIELD_HINT))
         linkField?.let { field.value = it.value }
         linkField = addRenderableWidget(field)
@@ -224,7 +224,6 @@ class YoutubeScreen(private val parent: Screen?) : Screen(Component.literal(TITL
         const val NOT_READY_TEXT = "YouTube is not ready. Run /dyetracker youtube on."
         const val LINK_FIELD_LABEL = "YouTube link"
         const val LINK_FIELD_HINT = "Paste a YouTube link and press Enter"
-        const val LINK_FIELD_MAX_LENGTH = 512
         const val STATUS_MS = 3_000L
     }
 }
