@@ -16,7 +16,8 @@ import kotlin.test.assertNull
  * (`ignoreUnknownKeys = true`, `encodeDefaults = true`): [SessionDetail] decodes the contract's
  * sample, its nulls and unknown keys, and [SessionStartRequest] leaves out a missing
  * `profileName` rather than sending `null`. Also covers [ApiClient.errorResult], which keeps the
- * response's `error` code.
+ * response's `error` code, and (89-11) the past-sessions list, [SessionListResponse], with its
+ * [SessionSummary] rows and `nextBefore` cursor.
  */
 class SessionResponsesTest {
 
@@ -186,5 +187,73 @@ class SessionResponsesTest {
             ApiClient.ApiResult.Error("Unknown error", 502, null),
             ApiClient.errorResult("<html>Bad Gateway</html>", 502),
         )
+    }
+
+    @Test
+    fun `decodes a list page with its next cursor`() {
+        val body = """
+            {"sessions":[
+               {"id":12,"profileId":"p1","profileName":"Apple","focusDyes":["bone","fossil"],
+                "startedAt":1761800000000,"endedAt":1761803900000,"endReason":"stopped","settledAt":null,
+                "status":"finalizing","durationMs":3900000},
+               {"id":11,"profileId":"p2","profileName":null,"focusDyes":[],
+                "startedAt":1761700000000,"endedAt":1761701000000,"endReason":"disconnected",
+                "settledAt":1761701300000,"status":"ended","durationMs":1000000}
+             ],
+             "nextBefore":1761700000000}
+        """.trimIndent()
+
+        val page = json.decodeFromString<SessionListResponse>(body)
+
+        assertEquals(
+            SessionListResponse(
+                sessions = listOf(
+                    SessionSummary(
+                        id = 12,
+                        profileId = "p1",
+                        profileName = "Apple",
+                        focusDyes = listOf("bone", "fossil"),
+                        startedAt = 1_761_800_000_000L,
+                        endedAt = 1_761_803_900_000L,
+                        endReason = "stopped",
+                        settledAt = null,
+                        status = "finalizing",
+                        durationMs = 3_900_000L,
+                    ),
+                    SessionSummary(
+                        id = 11,
+                        profileId = "p2",
+                        profileName = null,
+                        focusDyes = emptyList(),
+                        startedAt = 1_761_700_000_000L,
+                        endedAt = 1_761_701_000_000L,
+                        endReason = "disconnected",
+                        settledAt = 1_761_701_300_000L,
+                        status = "ended",
+                        durationMs = 1_000_000L,
+                    ),
+                ),
+                nextBefore = 1_761_700_000_000L,
+            ),
+            page,
+        )
+    }
+
+    @Test
+    fun `decodes the last list page with a null cursor`() {
+        val page = json.decodeFromString<SessionListResponse>("""{"sessions":[],"nextBefore":null}""")
+
+        assertEquals(emptyList(), page.sessions)
+        assertNull(page.nextBefore)
+    }
+
+    @Test
+    fun `list rows ignore unknown keys`() {
+        val body = """{"sessions":[{"id":3,"status":"ended","uuid":"u1","dyes":[]}],"nextBefore":null,"extra":1}"""
+
+        val page = json.decodeFromString<SessionListResponse>(body)
+
+        assertEquals(3L, page.sessions.single().id)
+        assertEquals("ended", page.sessions.single().status)
     }
 }
