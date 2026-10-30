@@ -212,7 +212,7 @@ class MenuSessionsTest {
 
     @Test
     fun `dye lines read like the session HUD's`() {
-        val detail = detail(dyes = listOf(gain("bone", "1,200 skeletons", chance = 0.04, perHour = 2400.0)))
+        val detail = detail(focusDyes = emptyList(), dyes = listOf(gain("bone", "1,200 skeletons", chance = 0.04, perHour = 2400.0)))
 
         assertEquals(listOf(DyeLine("bone", "Bone: 1,200 skeletons · 2,400/h · +0.04%")), detailSections(detail).also)
     }
