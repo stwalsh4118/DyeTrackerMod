@@ -34,11 +34,14 @@ object ApiClient {
     /** Per-request timeout for the read-side GET calls. */
     private const val GET_REQUEST_TIMEOUT_SECONDS = 15L
 
-    /** Per-request timeout for the session write calls (start, stop, tick, settle). */
+    /** Per-request timeout for the session write calls (start, stop, tick, settle, delete). */
     private const val POST_REQUEST_TIMEOUT_SECONDS = 30L
 
     /** The grind-session routes (PBI 89), all owner only. */
     private const val SESSIONS_PATH = "/api/v1/sessions"
+
+    /** How many past sessions one `GET /api/v1/sessions` page asks for. */
+    private const val SESSION_LIST_LIMIT = 50
 
     /** The stop `reason` for a session ended because the player left the server. */
     private const val DISCONNECTED_REASON = "disconnected"
@@ -706,14 +709,78 @@ object ApiClient {
     }
 
     /**
-     * Send the authenticated JSON request [build] makes and decode a [successStatus] body as [T].
+     * Fetch a page of the player's past grind sessions from `GET /api/v1/sessions?limit=50`, newest
+     * started first, only those started before [before] when given (the last page's
+     * [SessionListResponse.nextBefore]). Requires authentication. Never throws — returns
+     * [ApiResult.Error] on non-200 / network failure.
+     */
+    fun fetchSessions(before: Long?): ApiResult<SessionListResponse> {
+        val url = "${ConfigManager.config.apiUrl}$SESSIONS_PATH?limit=$SESSION_LIST_LIMIT" +
+            (before?.let { "&before=$it" } ?: "")
+
+        DyeTrackerMod.info("API: GET {} (fetching sessions)", url)
+
+        return sendAuthed("fetchSessions", HttpURLConnection.HTTP_OK) {
+            HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .GET()
+                .timeout(Duration.ofSeconds(GET_REQUEST_TIMEOUT_SECONDS))
+        }
+    }
+
+    /**
+     * Fetch grind session [id] with its gains from `GET /api/v1/sessions/:id`. Requires
+     * authentication. A 404 `SESSION_NOT_FOUND` means it isn't the player's (or is gone). Never
+     * throws — returns [ApiResult.Error] on another status / network failure.
+     */
+    fun fetchSession(id: Long): ApiResult<SessionDetail> {
+        val url = "${ConfigManager.config.apiUrl}$SESSIONS_PATH/$id"
+
+        DyeTrackerMod.info("API: GET {} (fetching session)", url)
+
+        return sendAuthed("fetchSession", HttpURLConnection.HTTP_OK) {
+            HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .GET()
+                .timeout(Duration.ofSeconds(GET_REQUEST_TIMEOUT_SECONDS))
+        }
+    }
+
+    /**
+     * Delete grind session [id] with `DELETE /api/v1/sessions/:id` (204, no body). Requires
+     * authentication. A 404 means it is already gone. Never throws — returns [ApiResult.Error] on
+     * another status / network failure.
+     */
+    fun deleteSession(id: Long): ApiResult<Unit> {
+        val url = "${ConfigManager.config.apiUrl}$SESSIONS_PATH/$id"
+
+        DyeTrackerMod.info("API: DELETE {} (deleting session)", url)
+
+        return sendAuthedDecoding("deleteSession", HttpURLConnection.HTTP_NO_CONTENT, decode = {}) {
+            HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .DELETE()
+                .timeout(Duration.ofSeconds(POST_REQUEST_TIMEOUT_SECONDS))
+        }
+    }
+
+    /** [sendAuthedDecoding] with a [successStatus] body decoded as [T]. */
+    private inline fun <reified T> sendAuthed(
+        label: String,
+        successStatus: Int,
+        noinline build: () -> HttpRequest.Builder,
+    ): ApiResult<T> = sendAuthedDecoding(label, successStatus, { json.decodeFromString<T>(it) }, build)
+
+    /**
+     * Send the authenticated JSON request [build] makes and [decode] a [successStatus] body.
      * No token → `Error("Not authenticated", 401)` without a request; another status →
      * [errorResult]; a network failure → `Error("Network error: …")`. [label] names the call in
      * the log.
      */
-    private inline fun <reified T> sendAuthed(
+    private fun <T> sendAuthedDecoding(
         label: String,
         successStatus: Int,
+        decode: (String) -> T,
         build: () -> HttpRequest.Builder,
     ): ApiResult<T> {
         return try {
@@ -732,7 +799,7 @@ object ApiClient {
             DyeTrackerMod.info("API: Response status={}", response.statusCode())
 
             if (response.statusCode() == successStatus) {
-                val data = json.decodeFromString<T>(response.body())
+                val data = decode(response.body())
                 DyeTrackerMod.info("API: {} success", label)
                 ApiResult.Success(data)
             } else {

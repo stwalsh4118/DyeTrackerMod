@@ -82,6 +82,34 @@ data class SessionDetail(
     val counters: List<SessionCounterGain> = emptyList()
 )
 
+/**
+ * One past session in the `GET /api/v1/sessions` list: a [SessionDetail] without its gains
+ * (`from`, `to`, `snapshotCount`, `dyes`, `counters`).
+ */
+@Serializable
+data class SessionSummary(
+    val id: Long = 0,
+    val profileId: String = "",
+    val profileName: String? = null,
+    val focusDyes: List<String> = emptyList(),
+    val startedAt: Long = 0,
+    val endedAt: Long? = null,
+    val endReason: String? = null,
+    val settledAt: Long? = null,
+    val status: String = "",
+    val durationMs: Long = 0
+)
+
+/**
+ * Response from `GET /api/v1/sessions`: a page of the player's [sessions] on every profile, newest
+ * started first. [nextBefore] is the `before` for the next page, null on the last.
+ */
+@Serializable
+data class SessionListResponse(
+    val sessions: List<SessionSummary> = emptyList(),
+    val nextBefore: Long? = null
+)
+
 /** Response from `GET /api/v1/sessions/current`: the running [session], or null when none is. */
 @Serializable
 data class CurrentSessionResponse(
