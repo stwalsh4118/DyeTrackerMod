@@ -131,6 +131,7 @@ object SessionTicker {
                         val session = result.data.session?.takeIf { it.status == SESSION_STATUS_RUNNING }
                         if (session != null) {
                             GrindSessions.current = session
+                            GrindSessions.recordLocalAtTick(session.id)
                         } else if (running() != null) {
                             GrindSessions.current = null
                         }
@@ -163,12 +164,17 @@ object SessionTicker {
     /** [GrindSessions.current] while it runs, else null. */
     private fun running(): SessionDetail? = GrindSessions.current?.takeIf { it.status == SESSION_STATUS_RUNNING }
 
-    /** Flush the RNG sync, tick the running session and keep what [afterTick] leaves. */
+    /**
+     * Flush the RNG sync, tick the running session and keep what [afterTick] leaves; a tick that
+     * succeeds also records the mod's counters ([GrindSessions.recordLocalAtTick]).
+     */
     private suspend fun tick() {
         GrindSessions.locked {
             val session = running() ?: return@locked
             GrindSessions.flushSync()
-            GrindSessions.current = afterTick(ApiClient.tickSession(session.id), session)
+            val result = ApiClient.tickSession(session.id)
+            GrindSessions.current = afterTick(result, session)
+            if (result is ApiResult.Success) GrindSessions.recordLocalAtTick(session.id)
         }
     }
 

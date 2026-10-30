@@ -31,13 +31,22 @@ import java.util.concurrent.TimeoutException
  * `/dyetracker session`. Linked players only, one session at a time. Network calls run on an IO
  * scope, one flow at a time, and every chat reply is posted to the client thread.
  *
- * [current] is the session last seen from the API, in memory only.
+ * [current] is the session last seen from the API, in memory only; [localAtTick] is the mod's own
+ * counters when it last started, ticked or resumed it, for the HUD's live counters.
  */
 object GrindSessions {
 
     /** The session last seen from the API (running, or the one just stopped), or null. */
     @Volatile
     var current: SessionDetail? = null
+
+    /** The mod's counters at the last successful start, tick or resume, or null before one. */
+    @Volatile
+    var localAtTick: LocalAtTick? = null
+        private set
+
+    /** The mod's [counters] ([flattenRngCounters]) when session [sessionId] last started, ticked or resumed. */
+    data class LocalAtTick(val sessionId: Long, val counters: Map<String, Long>)
 
     private const val LINK_PROMPT = "Link your account to use sessions: /dyetracker link"
     private const val NO_SESSION_TEXT = "No session is running."
@@ -109,6 +118,7 @@ object GrindSessions {
         when (val result = ApiClient.startSession(SessionStartRequest(profile.id, profile.cuteName, focus))) {
             is ApiClient.ApiResult.Success -> {
                 current = result.data
+                recordLocalAtTick(result.data.id)
                 SessionTicker.onStarted()
                 post(feedback, Component.literal(sessionStartedText(profile.cuteName, focus)).withStyle(ChatFormatting.GREEN))
             }
@@ -192,6 +202,14 @@ object GrindSessions {
      * interleave with a command's flow or with each other.
      */
     internal suspend fun <T> locked(block: () -> T): T = flowLock.withLock { block() }
+
+    /**
+     * Keep the mod's counters now as [localAtTick] for session [sessionId], which just started,
+     * ticked or resumed: the HUD adds what the mod counts after this to the session's gains.
+     */
+    internal fun recordLocalAtTick(sessionId: Long) {
+        localAtTick = LocalAtTick(sessionId, flattenRngCounters(RngDataStore.getData()))
+    }
 
     /**
      * Push the RNG data before a start, stop or tick so the session's snapshot is current. A

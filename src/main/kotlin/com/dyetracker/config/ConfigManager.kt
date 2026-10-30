@@ -5,6 +5,7 @@ import com.dyetracker.data.DyeRotation
 import com.dyetracker.dyeprogress.DyeProgressWidgetConfig
 import com.dyetracker.overlay.GifOverlayConfig
 import com.dyetracker.rotation.RotationWidgetConfig
+import com.dyetracker.session.SessionWidgetConfig
 import com.dyetracker.spotify.SpotifyWidgetConfig
 import com.dyetracker.ui.persist.PlacementStore
 import com.dyetracker.ui.theme.ThemePresets
@@ -33,6 +34,7 @@ object ConfigManager {
     private val rotationLock = Any()
     private val dyeProgressLock = Any()
     private val spotifyLock = Any()
+    private val sessionLock = Any()
 
     /**
      * Persisted placement store for the GIF/image HUD overlays. Provides the generic
@@ -81,6 +83,18 @@ object ConfigManager {
         write = { config = config.copy(spotifyWidget = it.firstOrNull()) },
         persist = { save() },
         lock = spotifyLock,
+    )
+
+    /**
+     * Placement store for the singleton session HUD widget (PBI 89). Bridges the single nullable
+     * [ModConfig.sessionWidget] field to the list-based [PlacementStore] (0-or-1 elements), exactly
+     * like [rotationPlacements].
+     */
+    val sessionPlacements: PlacementStore<SessionWidgetConfig> = PlacementStore(
+        read = { config.sessionWidget?.let { listOf(it) } ?: emptyList() },
+        write = { config = config.copy(sessionWidget = it.firstOrNull()) },
+        persist = { save() },
+        lock = sessionLock,
     )
 
     private val json = Json {
