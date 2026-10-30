@@ -227,6 +227,52 @@ class LiveCountersTest {
         assertNull(withDetail(old, null) { error("no detail must not read the counters") })
     }
 
+    // --- refreshedDetail -----------------------------------------------------
+
+    @Test
+    fun `a refresh at the snapshot held keeps the detail held`() {
+        val held = SessionDetail(id = 1, status = SESSION_STATUS_RUNNING, to = 100L, durationMs = 1_000L)
+        val fetched = held.copy(durationMs = 2_000L)
+
+        assertSame(held, refreshedDetail(held, fetched))
+    }
+
+    @Test
+    fun `a refresh at a newer snapshot takes the fetched detail`() {
+        val held = SessionDetail(id = 1, status = SESSION_STATUS_RUNNING, to = 100L)
+        val fetched = held.copy(to = 200L)
+
+        assertSame(fetched, refreshedDetail(held, fetched))
+    }
+
+    @Test
+    fun `a refresh finding another session takes it`() {
+        val held = SessionDetail(id = 1, status = SESSION_STATUS_RUNNING, to = 100L)
+        val fetched = held.copy(id = 2)
+
+        assertSame(fetched, refreshedDetail(held, fetched))
+    }
+
+    @Test
+    fun `a refresh of a stopped session that runs again elsewhere takes the running one`() {
+        val held = SessionDetail(id = 1, status = "ended", to = 100L)
+        val fetched = held.copy(status = SESSION_STATUS_RUNNING)
+
+        assertSame(fetched, refreshedDetail(held, fetched))
+    }
+
+    @Test
+    fun `a refresh finding no session clears it`() {
+        assertNull(refreshedDetail(SessionDetail(id = 1, status = SESSION_STATUS_RUNNING), null))
+    }
+
+    @Test
+    fun `a refresh with nothing held takes the fetched detail`() {
+        val fetched = SessionDetail(id = 1, status = SESSION_STATUS_RUNNING)
+
+        assertSame(fetched, refreshedDetail(null, fetched))
+    }
+
     // --- counterLabel --------------------------------------------------------
 
     @Test
