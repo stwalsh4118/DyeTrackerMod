@@ -109,6 +109,7 @@ object GrindSessions {
         when (val result = ApiClient.startSession(SessionStartRequest(profile.id, profile.cuteName, focus))) {
             is ApiClient.ApiResult.Success -> {
                 current = result.data
+                SessionTicker.onStarted()
                 post(feedback, Component.literal(sessionStartedText(profile.cuteName, focus)).withStyle(ChatFormatting.GREEN))
             }
             is ApiClient.ApiResult.Error ->
@@ -159,13 +160,12 @@ object GrindSessions {
         return when (val result = ApiClient.stopSession(session.id)) {
             is ApiClient.ApiResult.Success -> {
                 current = result.data
+                SessionTicker.onStopped(result.data.id)
                 postSummary(result.data, feedback)
                 true
             }
             is ApiClient.ApiResult.Error ->
-                if (result.statusCode == HttpURLConnection.HTTP_NOT_FOUND ||
-                    result.statusCode == HttpURLConnection.HTTP_CONFLICT
-                ) {
+                if (sessionGone(result)) {
                     current = null
                     post(feedback, gray(ALREADY_ENDED_TEXT))
                     true
@@ -188,10 +188,16 @@ object GrindSessions {
     }
 
     /**
-     * Push the RNG data before a start or stop so the session's snapshot is current. A failure
-     * or a timeout after [SESSION_SYNC_FLUSH_TIMEOUT_MS] is logged and ignored.
+     * Run [block] as one flow, so [SessionTicker]'s tick, disconnect stop, settle and resume never
+     * interleave with a command's flow or with each other.
      */
-    private fun flushSync() {
+    internal suspend fun <T> locked(block: () -> T): T = flowLock.withLock { block() }
+
+    /**
+     * Push the RNG data before a start, stop or tick so the session's snapshot is current. A
+     * failure or a timeout after [SESSION_SYNC_FLUSH_TIMEOUT_MS] is logged and ignored.
+     */
+    internal fun flushSync() {
         try {
             SyncManager.syncNow(RngDataStore.getData()).get(SESSION_SYNC_FLUSH_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         } catch (e: TimeoutException) {

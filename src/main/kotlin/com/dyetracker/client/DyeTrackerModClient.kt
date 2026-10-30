@@ -13,6 +13,7 @@ import com.dyetracker.overlay.OverlayDecoder
 import com.dyetracker.overlay.OverlayDownloader
 import com.dyetracker.rotation.DyeSpriteLoader
 import com.dyetracker.rotation.RotationHudFeature
+import com.dyetracker.session.SessionTicker
 import com.dyetracker.spotify.SpotifyHudFeature
 import com.dyetracker.spotify.SpotifyIconLoader
 import com.dyetracker.spotify.SpotifyPoller
@@ -64,6 +65,7 @@ class DyeTrackerModClient : ClientModInitializer {
         MenuKeybind.register()
         DyeProgressPoller.start()
         SkyBlockTracker.register()
+        SessionTicker.register()
         DiscordPresence.start()
         SpotifyPoller.start()
 
