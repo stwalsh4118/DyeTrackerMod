@@ -77,6 +77,9 @@ class YoutubeScreen(private val parent: Screen?) : Screen(Component.literal(TITL
         YoutubeBrowser.setFocus(true)
     }
 
+    // Keys go to the browser until the link field is clicked: vanilla would focus the field after a keyboard input.
+    override fun setInitialFocus() {}
+
     override fun removed() {
         YoutubeBrowser.setFocus(false)
         super.removed()
