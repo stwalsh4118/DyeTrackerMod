@@ -71,6 +71,10 @@ New features ship for Minecraft **26.1.2**, **26.2** and **26.3**. The **1.21.10
 | `/dyetracker theme <name>` | Switch to a preset theme: `default`, `neutral`, `midnight`, `forest`, `sunset` or `ice` (Tab completes it; Minecraft 26.1.2, 26.2 and 26.3 only) |
 | `/dyetracker theme dye <dye>` | Theme the mod after a dye (Tab completes it; Minecraft 26.1.2, 26.2 and 26.3 only) |
 | `/dyetracker theme custom` | Switch back to your Custom theme, once you have one (Minecraft 26.1.2, 26.2 and 26.3 only) |
+| `/dyetracker session start [dye...]` | Start a [grind session](#grind-sessions), optionally focused on the dyes you name (Tab completes them; Minecraft 26.1.2, 26.2 and 26.3 only) |
+| `/dyetracker session replace [dye...]` | End the running session and start a new one (what the chat prompt's **[End it and start a new one]** runs; Minecraft 26.1.2, 26.2 and 26.3 only) |
+| `/dyetracker session stop` | End the running session and show its summary (Minecraft 26.1.2, 26.2 and 26.3 only) |
+| `/dyetracker session status` | Show the running session's summary; `/dyetracker session` on its own shows the usage (Minecraft 26.1.2, 26.2 and 26.3 only) |
 
 ### In-game menu
 
@@ -216,6 +220,31 @@ Under the bar, the widget shows what you did toward the dye this rotation (the c
 - The line follows your stats as DyeTracker refreshes them, which can take a few minutes after you play.
 
 The line is on by default. To hide it on one widget, open **Edit layout**, click the widget, press **C** and untick **Rotation line**.
+
+### Grind sessions
+
+Grind sessions are in the Minecraft **26.1.2**, **26.2** and **26.3** builds only, and need a linked account.
+
+A session measures one stretch of grinding: how much work you did toward each dye, how fast, and the chance that work gave you. You can have one session at a time.
+
+- **Start** one from the menu's **Sessions** tab (click **Start session**, optionally pick dyes, click **Start**) or with `/dyetracker session start [dye...]`. Name the dyes to focus on, or leave them out to see your biggest gains.
+- Focus dyes are fixed for the session. To change them, end the session and start a new one. If one is already running, `start` offers **[End it and start a new one]**.
+- **Stop** it with the Sessions tab's **Stop** button or `/dyetracker session stop`. `/dyetracker session status` shows how it's going.
+- The tab's dye picker has a search field, and numbers the dyes in the order you pick them.
+
+**HUD widget**
+
+While a session runs, a widget shows the time, a line for each focus dye (or your top 3 gains without focus dyes) and the counts the mod keeps for you (see [Dyes the mod counts for you](#dyes-the-mod-counts-for-you)). Press `G` for edit mode to move or scale it, or click it and press **E** to hide it. Its id is `session`.
+
+**How it updates**
+
+- The numbers from Hypixel update about every **5 minutes** while you're on a server. The mod's own counts update at once.
+- If you restart the game or rejoin a server, the session picks up where it was.
+- It ends when you stop it, or **10 minutes** after you leave the server (at the time you left). A few minutes after you stop it, the game still open, the mod settles it once more to catch late numbers.
+
+**Past sessions**
+
+The Sessions tab lists your past sessions. Click one for its detail: the focus dyes first, then the rest under **Also gained**. Delete one with **Delete**, then click again to confirm. They're also on the website's private **Sessions** page, where you can view or delete them but not start or stop.
 
 ### Spotify widget
 
