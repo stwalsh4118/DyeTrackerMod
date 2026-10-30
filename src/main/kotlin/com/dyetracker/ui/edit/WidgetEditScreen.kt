@@ -6,6 +6,7 @@ import com.dyetracker.ui.core.PlacementEditor
 import com.dyetracker.ui.core.Rect
 import com.dyetracker.ui.core.RenderContext
 import com.dyetracker.ui.core.UiDraw
+import com.dyetracker.ui.hud.HeldButtons
 import com.dyetracker.ui.hud.HudWidgetEntry
 import com.dyetracker.ui.hud.HudWidgetHost
 import com.dyetracker.ui.hud.HudWidgetRegistry
@@ -57,8 +58,9 @@ internal fun regionHit(rect: Rect, scale: Float, area: Rect, mouseX: Double, mou
  * update path and flush once on release/close; visibility/delete persist immediately.
  *
  * An entry with an [InteractiveRegion] takes the mouse inside its area instead (PBI 83): a press
- * there focuses the entry and goes to the region, as do the moves while it is held and its release,
- * and the widget does not move. Hovering the area forwards moves too, plus one move outside it on the
+ * there focuses the entry and goes to the region, and so do the moves while it is held, any other
+ * button pressed meanwhile, and each held button's release. The widget does not move. The press
+ * ends once every held button is released ([HeldButtons]). Hovering the area forwards moves too, plus one move outside it on the
  * way out. The rest of the widget drags as usual; scroll and keys are unchanged.
  */
 class WidgetEditScreen : Screen(Component.literal(TITLE)) {
@@ -71,7 +73,7 @@ class WidgetEditScreen : Screen(Component.literal(TITLE)) {
     /** The currently-open per-feature action panel, or null in normal editing mode. */
     private var activeAction: EditScreenAction? = null
 
-    /** The region a mouse press went to, until its release. */
+    /** The region a mouse press went to, until every button pressed on it is released. */
     private var pressedRegion: PressedRegion? = null
 
     /** The region the mouse is over, sent one move outside its area when the mouse leaves it. */
@@ -222,11 +224,25 @@ class WidgetEditScreen : Screen(Component.literal(TITLE)) {
         return true
     }
 
-    /** Send [click] (any button) to the interactive region under it and focus its entry; false when there is none. */
+    /**
+     * Send [click] (any button) to the interactive region under it and focus its entry; false when
+     * there is none. While a press is held, the click goes to that region wherever the mouse is, and
+     * the press stays until this button is released too.
+     */
     private fun pressRegion(click: MouseButtonEvent, doubled: Boolean): Boolean {
+        val held = pressedRegion
+        if (held != null) {
+            val local = localPointOf(held.entryId, click.x(), click.y()) ?: held.lastLocal
+            held.lastLocal = local
+            held.buttons.press(click.button(), click)
+            held.region.mouseClicked(local.first, local.second, click, doubled)
+            return true
+        }
         val hit = regionAt(click.x(), click.y()) ?: return false
         focusedId = hit.entryId
-        pressedRegion = PressedRegion(hit.entryId, hit.region, click, hit.local)
+        val pressed = PressedRegion(hit.entryId, hit.region, hit.local)
+        pressed.buttons.press(click.button(), click)
+        pressedRegion = pressed
         hit.region.mouseClicked(hit.local.first, hit.local.second, click, doubled)
         return true
     }
@@ -254,10 +270,12 @@ class WidgetEditScreen : Screen(Component.literal(TITLE)) {
     }
 
     override fun mouseReleased(click: MouseButtonEvent): Boolean {
-        pressedRegion?.let { pressed ->
-            // The release goes to the region wherever the mouse is, so the browser never sees a stuck button.
+        val pressed = pressedRegion
+        if (pressed != null && pressed.buttons.release(click.button())) {
+            // A held button's release goes to the region wherever the mouse is, so the browser never
+            // keeps a button held; the press ends with the last one.
             val local = localPointOf(pressed.entryId, click.x(), click.y()) ?: pressed.lastLocal
-            pressedRegion = null
+            if (pressed.buttons.isEmpty()) pressedRegion = null
             pressed.region.mouseReleased(local.first, local.second, click)
         }
         if (click.button() == InputConstants.MOUSE_BUTTON_LEFT) flushDirty()
@@ -345,11 +363,13 @@ class WidgetEditScreen : Screen(Component.literal(TITLE)) {
     override fun isPauseScreen(): Boolean = false
 
     override fun removed() {
-        // A press still held when the screen goes (e.g. Esc mid-drag) gets its release, so the
+        // Buttons still held when the screen goes (e.g. Esc mid-drag) get their releases, so the
         // region lets go of the mouse and anything it took for the press.
         pressedRegion?.let { pressed ->
             pressedRegion = null
-            pressed.region.mouseReleased(pressed.lastLocal.first, pressed.lastLocal.second, pressed.click)
+            for (click in pressed.buttons.releaseAll()) {
+                pressed.region.mouseReleased(pressed.lastLocal.first, pressed.lastLocal.second, click)
+            }
         }
         hoveredRegion = null
         super.removed()
@@ -374,13 +394,14 @@ class WidgetEditScreen : Screen(Component.literal(TITLE)) {
     /** An entry's [region] under the mouse at widget-local point [local]. */
     private class HoveredRegion(val entryId: String, val region: InteractiveRegion, val local: Pair<Double, Double>)
 
-    /** A press [click] sent to [entryId]'s [region], with the last widget-local point it was forwarded at. */
+    /** A press on [entryId]'s [region]: its held [buttons], and the last widget-local point forwarded. */
     private class PressedRegion(
         val entryId: String,
         val region: InteractiveRegion,
-        val click: MouseButtonEvent,
         var lastLocal: Pair<Double, Double>,
-    )
+    ) {
+        val buttons = HeldButtons<MouseButtonEvent>()
+    }
 
     /**
      * Adapts a focused widget's [WidgetConfigPanel] (bound to [widgetId]) onto the existing modal

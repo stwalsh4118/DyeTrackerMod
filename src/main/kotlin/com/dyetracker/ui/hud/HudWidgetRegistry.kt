@@ -17,6 +17,41 @@ interface InteractiveRegion {
 }
 
 /**
+ * The mouse buttons held during one press on an [InteractiveRegion], each with its press [E] (PBI 83).
+ * The press lasts until every one of them is released, in any order: MCEF counts the button pressed
+ * last as held until that same button's release (and then sends every move as a drag), so each held
+ * button's release must reach the region.
+ */
+class HeldButtons<E> {
+
+    private val held = LinkedHashMap<Int, E>()
+
+    /** Hold [button], pressed by [event]; true when it starts the hold. A button already held keeps its first press. */
+    fun press(button: Int, event: E): Boolean {
+        val starts = held.isEmpty()
+        held.putIfAbsent(button, event)
+        return starts
+    }
+
+    /** Let go of [button]; true when it was held, so its release belongs to the hold. */
+    fun release(button: Int): Boolean {
+        if (!held.containsKey(button)) return false
+        held.remove(button)
+        return true
+    }
+
+    /** True when no button is held. */
+    fun isEmpty(): Boolean = held.isEmpty()
+
+    /** Every held press, oldest first; the hold ends. */
+    fun releaseAll(): List<E> {
+        val presses = held.values.toList()
+        held.clear()
+        return presses
+    }
+}
+
+/**
  * One HUD widget to draw this frame: its live [placement] (center/scale/visibility) and the
  * [widget] to render. The entry id comes from the placement so it stays in sync with the
  * widget's texture/persistence id.
