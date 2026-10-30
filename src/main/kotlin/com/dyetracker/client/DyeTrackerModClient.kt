@@ -23,6 +23,7 @@ import com.dyetracker.ui.hud.HudWidgetHost
 import com.dyetracker.ui.texture.ImageTextureManager
 import com.dyetracker.youtube.YoutubeActions
 import com.dyetracker.youtube.YoutubeBrowser
+import com.dyetracker.youtube.YoutubeHudFeature
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +63,7 @@ class DyeTrackerModClient : ClientModInitializer {
         DyeProgressHudFeature.register()
         SpotifyIconLoader.register()
         SpotifyHudFeature.register()
+        YoutubeHudFeature.register()
         EditModeKeybind.register()
         MenuKeybind.register()
         DyeProgressPoller.start()

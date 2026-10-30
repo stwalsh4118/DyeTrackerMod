@@ -13,6 +13,7 @@ import com.dyetracker.ui.theme.clampHudAlpha
 import com.dyetracker.ui.theme.resetCustom
 import com.dyetracker.ui.theme.startCustomEdit
 import com.dyetracker.ui.theme.validOverrides
+import com.dyetracker.youtube.YoutubeWidgetConfig
 import com.dyetracker.youtube.relayBase
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -34,6 +35,7 @@ object ConfigManager {
     private val rotationLock = Any()
     private val dyeProgressLock = Any()
     private val spotifyLock = Any()
+    private val youtubeLock = Any()
 
     /**
      * Persisted placement store for the GIF/image HUD overlays. Provides the generic
@@ -82,6 +84,18 @@ object ConfigManager {
         write = { config = config.copy(spotifyWidget = it.firstOrNull()) },
         persist = { save() },
         lock = spotifyLock,
+    )
+
+    /**
+     * Placement store for the singleton YouTube HUD panel (PBI 83). Bridges the single nullable
+     * [ModConfig.youtubeWidget] field to the list-based [PlacementStore] (0-or-1 elements), exactly
+     * like [spotifyPlacements].
+     */
+    val youtubePlacements: PlacementStore<YoutubeWidgetConfig> = PlacementStore(
+        read = { config.youtubeWidget?.let { listOf(it) } ?: emptyList() },
+        write = { config = config.copy(youtubeWidget = it.firstOrNull()) },
+        persist = { save() },
+        lock = youtubeLock,
     )
 
     private val json = Json {

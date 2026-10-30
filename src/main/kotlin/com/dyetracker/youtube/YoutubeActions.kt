@@ -43,6 +43,8 @@ object YoutubeActions {
     private const val ON_LINE = "YouTube: on."
     private const val OFF_LINE = "YouTube: off."
     private const val PLAYING_LINE = "YouTube: playing."
+    private const val WIDGET_SHOWN_LINE = "YouTube widget: shown."
+    private const val WIDGET_HIDDEN_LINE = "YouTube widget: hidden."
 
     /** Pauses the relay page's player; a no-op on a page without the relay's API. */
     private const val PAUSE_JS = "window.dyetracker&&window.dyetracker.pause()"
@@ -111,6 +113,25 @@ object YoutubeActions {
         ConfigManager.setYoutubeLastLink(text.trim())
         feedback(Component.literal(PLAYING_LINE).withStyle(ChatFormatting.GREEN))
         return true
+    }
+
+    /**
+     * Show or hide the HUD panel by flipping its saved placement's `visible`, sending the new state
+     * to [feedback]. Sends the off line instead when YouTube is off.
+     */
+    fun toggleWidget(feedback: (Component) -> Unit) {
+        if (!ConfigManager.isYoutubeEnabled()) {
+            feedback(Component.literal(YOUTUBE_OFF_LINE).withStyle(ChatFormatting.YELLOW))
+            return
+        }
+        val visible = !(ConfigManager.youtubePlacements.all().firstOrNull()?.visible ?: YoutubeWidgetConfig().visible)
+        YoutubePlacementEditor.setVisible(YoutubeConstants.WIDGET_ID, visible)
+        val line = if (visible) {
+            Component.literal(WIDGET_SHOWN_LINE).withStyle(ChatFormatting.GREEN)
+        } else {
+            Component.literal(WIDGET_HIDDEN_LINE).withStyle(ChatFormatting.YELLOW)
+        }
+        feedback(line)
     }
 
     /**

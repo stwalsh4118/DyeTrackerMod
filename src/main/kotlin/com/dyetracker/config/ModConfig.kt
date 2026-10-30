@@ -7,6 +7,7 @@ import com.dyetracker.rotation.RotationWidgetConfig
 import com.dyetracker.spotify.SpotifyWidgetConfig
 import com.dyetracker.ui.theme.HUD_PANEL_ALPHA_DEFAULT
 import com.dyetracker.ui.theme.ThemePresets
+import com.dyetracker.youtube.YoutubeWidgetConfig
 import kotlinx.serialization.Serializable
 
 /**
@@ -151,6 +152,13 @@ data class ModConfig(
      * to blank so existing config files load unchanged.
      */
     val youtubeLastLink: String = "",
+
+    /**
+     * Placement (position/scale/visibility) of the singleton YouTube HUD panel. Null until first
+     * seeded; the YouTube feature seeds a default on startup, and existing config files without
+     * this field load unchanged. See PBI-83.
+     */
+    val youtubeWidget: YoutubeWidgetConfig? = null,
 ) {
     companion object {
         const val DEFAULT_API_URL = "https://dye-tracker-api.seanwalsh4118-7a3.workers.dev"

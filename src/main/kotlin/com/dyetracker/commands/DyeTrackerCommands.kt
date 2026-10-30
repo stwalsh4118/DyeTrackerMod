@@ -32,6 +32,7 @@ import com.dyetracker.ui.theme.selectedThemeKey
 import com.dyetracker.youtube.YOUTUBE_OFF_LINE
 import com.dyetracker.youtube.YoutubeActions
 import com.dyetracker.youtube.YoutubeBrowser
+import com.dyetracker.youtube.YoutubeHudFeature
 import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.arguments.StringArgumentType
 import kotlinx.coroutines.CoroutineScope
@@ -70,10 +71,10 @@ object DyeTrackerCommands {
     internal val SPOTIFY_SUBCOMMANDS = listOf("help", "clientid", "login", "logout", "now", "toggle", "edit", "tint")
 
     /** The `/dyetracker youtube` usage (PBI 83), shown for a bare `play` and in the help. */
-    internal const val YOUTUBE_USAGE = "/dyetracker youtube [on|off|play <link>]"
+    internal const val YOUTUBE_USAGE = "/dyetracker youtube [on|off|play <link>|toggle|edit]"
 
     /** The subcommands registered under `/dyetracker youtube`, in [YOUTUBE_USAGE] order. */
-    internal val YOUTUBE_SUBCOMMANDS = listOf("on", "off", "play")
+    internal val YOUTUBE_SUBCOMMANDS = listOf("on", "off", "play", "toggle", "edit")
 
     private val gifCommandScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -575,6 +576,20 @@ object DyeTrackerCommands {
                                     1
                                 }
                         )
+                        .then(
+                            ClientCommands.literal("toggle")
+                                .executes { context ->
+                                    handleYoutubeToggleCommand(context.source)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("edit")
+                                .executes { context ->
+                                    handleYoutubeEditCommand(context.source)
+                                    1
+                                }
+                        )
                         // Bare `/dyetracker youtube` opens the control screen.
                         .executes { context ->
                             handleYoutubeCommand(context.source)
@@ -783,6 +798,22 @@ object DyeTrackerCommands {
 
     private fun handleYoutubePlayCommand(source: FabricClientCommandSource, link: String) {
         YoutubeActions.playLink(link) { source.sendFeedback(it) }
+    }
+
+    private fun handleYoutubeToggleCommand(source: FabricClientCommandSource) {
+        YoutubeActions.toggleWidget { source.sendFeedback(it) }
+    }
+
+    /**
+     * `/dyetracker youtube edit` (PBI 83): when on, open the HUD edit screen on the next tick (the
+     * chat screen closes itself after the command). The screen is the feedback.
+     */
+    private fun handleYoutubeEditCommand(source: FabricClientCommandSource) {
+        if (!ConfigManager.isYoutubeEnabled()) {
+            source.sendFeedback(Component.literal(YOUTUBE_OFF_LINE).withStyle(ChatFormatting.YELLOW))
+            return
+        }
+        YoutubeHudFeature.requestEditScreen()
     }
 
     private fun handleRotationToggleCommand(source: FabricClientCommandSource) {

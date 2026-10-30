@@ -5,6 +5,9 @@ object YoutubeConstants {
     /** The production relay page that hosts the YouTube embed. */
     const val RELAY_URL = "https://dyetracker.xyz/embed/youtube.html"
 
+    /** The id of the single YouTube HUD panel's placement. */
+    const val WIDGET_ID = "youtube"
+
     /** The control screen's player is this fraction of the screen width. */
     const val SCREEN_WIDTH_FRACTION = 0.8f
 

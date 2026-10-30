@@ -1,15 +1,19 @@
 package com.dyetracker.config
 
+import com.dyetracker.youtube.YoutubeConstants
+import com.dyetracker.youtube.YoutubeWidgetConfig
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Pure-JVM tests for the PBI 83 `youtubeEnabled` flag, `youtubeRelayUrl` override and
- * `youtubeLastLink`: they default to off and blank, config files that predate them load that way,
+ * Pure-JVM tests for the PBI 83 `youtubeEnabled` flag, `youtubeRelayUrl` override,
+ * `youtubeLastLink` and `youtubeWidget` placement: they default to off, blank and null, config files
+ * that predate them load that way,
  * and they round-trip through JSON so the choice survives a restart. Mirrors [ConfigManager]'s JSON settings; no Minecraft runtime.
  */
 class ModConfigYoutubeTest {
@@ -26,6 +30,7 @@ class ModConfigYoutubeTest {
         assertFalse(config.youtubeEnabled, "YouTube is off by default")
         assertEquals("", config.youtubeRelayUrl, "no relay override by default")
         assertEquals("", config.youtubeLastLink, "no last link by default")
+        assertNull(config.youtubeWidget, "no panel placement until the feature seeds one")
     }
 
     @Test
@@ -35,6 +40,7 @@ class ModConfigYoutubeTest {
         assertFalse(config.youtubeEnabled, "missing flag defaults to off, leaving existing configs unchanged")
         assertEquals("", config.youtubeRelayUrl, "missing override defaults to blank")
         assertEquals("", config.youtubeLastLink, "missing last link defaults to blank")
+        assertNull(config.youtubeWidget, "missing placement defaults to null")
     }
 
     @Test
@@ -54,6 +60,27 @@ class ModConfigYoutubeTest {
         assertTrue(reloaded.youtubeEnabled, "enabled state persists across a save/load cycle")
         assertEquals("http://localhost:8788/embed/youtube.html", reloaded.youtubeRelayUrl)
         assertEquals(LAST_LINK, reloaded.youtubeLastLink, "last link persists across a save/load cycle")
+    }
+
+    @Test
+    fun `the panel placement round-trips through JSON so it survives a restart`() {
+        val placement = YoutubeWidgetConfig(x = 0.4f, y = 0.6f, scale = 1.5f, visible = false)
+        val saved = json.encodeToString(ModConfig(youtubeWidget = placement))
+        assertTrue(saved.contains("youtubeWidget"), "placement is written to disk")
+
+        val reloaded = json.decodeFromString<ModConfig>(saved)
+        assertEquals(placement, reloaded.youtubeWidget, "placement persists across a save/load cycle")
+        assertEquals(YoutubeConstants.WIDGET_ID, reloaded.youtubeWidget?.id)
+    }
+
+    @Test
+    fun `a default panel placement sits at the top left at scale 1`() {
+        val placement = YoutubeWidgetConfig()
+        assertEquals(YoutubeConstants.WIDGET_ID, placement.id)
+        assertEquals(0.2f, placement.x)
+        assertEquals(0.25f, placement.y)
+        assertEquals(1.0f, placement.scale)
+        assertTrue(placement.visible)
     }
 
     private companion object {
