@@ -39,3 +39,9 @@ const val SESSION_WIDGET_ID = "session"
 
 /** How many live counter lines the session HUD widget shows at most. */
 const val SESSION_HUD_MAX_COUNTER_LINES = 4
+
+/** A session's `status` once stopped, until it is settled with its final capture (then `ended`). */
+const val SESSION_STATUS_FINALIZING = "finalizing"
+
+/** How long the Sessions tab's Delete waits for its confirming click before it resets. */
+const val SESSION_DELETE_CONFIRM_MS = 3_000L

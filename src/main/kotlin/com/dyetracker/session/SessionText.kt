@@ -63,7 +63,7 @@ fun sessionHudLines(detail: SessionDetail, nowMs: Long, live: List<LiveCounter>)
     val counterLines = live
         .filter { it.gained > 0 }
         .take(SESSION_HUD_MAX_COUNTER_LINES)
-        .map { "${it.label} +${it.gained}" }
+        .map { counterGainText(it.label, it.gained) }
     return listOf(header) + dyeLines(detail, ::hudGainLine) + counterLines
 }
 
@@ -93,13 +93,16 @@ fun sessionWidgetLines(
 private fun dyeLines(detail: SessionDetail, line: (SessionDyeGain) -> String): List<String> =
     if (detail.focusDyes.isNotEmpty()) {
         val gains = detail.dyes.associateBy { it.dyeId }
-        detail.focusDyes.map { dyeId -> gains[dyeId]?.let(line) ?: "${DyeCatalog.displayNameOr(dyeId)}: $NO_GAIN_TEXT" }
+        detail.focusDyes.map { dyeId -> gains[dyeId]?.let(line) ?: noGainLine(dyeId) }
     } else {
         detail.dyes
             .sortedByDescending { it.chance ?: Double.NEGATIVE_INFINITY }
             .take(SESSION_SUMMARY_TOP_DYES)
             .map(line)
     }
+
+/** A focus dye [dyeId] the session has no gain for: `<Name>: no gain yet`. */
+internal fun noGainLine(dyeId: String): String = "${DyeCatalog.displayNameOr(dyeId)}: $NO_GAIN_TEXT"
 
 /**
  * One gain as `<Name>: <work> (<perHour>/h), +<chance>`; the rate is left out without
@@ -116,7 +119,7 @@ private fun gainLine(gain: SessionDyeGain): String {
  * One gain on the HUD as `<Name>: <work> · <perHour>/h · +<chance>`, leaving out a part it has
  * none of (`<Name>: no gain yet` with none at all).
  */
-private fun hudGainLine(gain: SessionDyeGain): String {
+internal fun hudGainLine(gain: SessionDyeGain): String {
     val parts = listOfNotNull(
         gain.work.ifEmpty { null },
         gain.perHour?.let { "${perHourText(it)}/h" },
@@ -124,6 +127,9 @@ private fun hudGainLine(gain: SessionDyeGain): String {
     )
     return "${DyeCatalog.displayNameOr(gain.dyeId)}: ${parts.ifEmpty { listOf(NO_GAIN_TEXT) }.joinToString(HUD_PART_SEPARATOR)}"
 }
+
+/** One counter's gain as the HUD shows it: `<label> +<gained>`. */
+internal fun counterGainText(label: String, gained: Long): String = "$label +$gained"
 
 /** A rate per hour with thousands separators and no decimals (`2,400`). */
 private fun perHourText(perHour: Double): String = String.format(Locale.ROOT, "%,d", perHour.roundToLong())
