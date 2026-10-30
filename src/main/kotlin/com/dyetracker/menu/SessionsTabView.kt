@@ -290,8 +290,9 @@ internal class SessionsTabModel(
     }
 
     /**
-     * Delete session [id]: once deleted (a 404 means it already was) the list shows again, fetched
-     * again; a failure shows under the detail's header.
+     * Delete session [id]: once deleted (a 404 means it already was) it is dropped from the loaded
+     * pages ([dropDeleted]) and the list shows again, fetched again; a failure shows under the
+     * detail's header.
      */
     private fun delete(id: Long) {
         deleting = true
@@ -304,12 +305,25 @@ internal class SessionsTabModel(
                 val failure = (result as? ApiClient.ApiResult.Error)?.takeIf { it.statusCode != HttpURLConnection.HTTP_NOT_FOUND }
                 if (failure == null) {
                     if (detailId == id) closeDetail()
+                    dropDeleted(id)
                     refreshPast()
                 } else if (detailId == id) {
                     deleteError = "$DELETE_FAILED_PREFIX${failure.message}"
                 }
             }
         }
+    }
+
+    /**
+     * Drop the deleted session [id] from the cached first page ([SESSIONS_CACHE], which the refetch
+     * shows meanwhile and keeps if it fails) and from the Load more pages, so no dead row is left.
+     */
+    private fun dropDeleted(id: Long) {
+        val account = accountKey()
+        SESSIONS_CACHE.get(account, PAST_SESSIONS_KEY)?.let { cached ->
+            SESSIONS_CACHE.put(account, PAST_SESSIONS_KEY, withoutSession(cached.value, id), cached.fetchedAtMs)
+        }
+        morePages = morePages.map { withoutSession(it, id) }
     }
 
     /** Drops every result posted from now on (the screen closed). */
@@ -402,9 +416,6 @@ internal object SessionsTabView {
 
     /** The picker's search field's widest, in GUI pixels; narrower when the buttons need the room. */
     private const val SEARCH_FIELD_WIDTH = 160
-
-    /** Vertical gap between the running session's lines, as on the session HUD widget. */
-    private const val LINE_GAP = 3
 
     /** Between the running session's lines and the past sessions' heading. */
     private const val SECTION_GAP = MenuLayout.STRIP_GAP
@@ -1008,8 +1019,8 @@ internal object SessionsTabView {
         }.asReversed()
     }
 
-    /** How far apart the running session's lines are. */
-    private fun lineStride(font: Font): Int = font.lineHeight + LINE_GAP
+    /** How far apart the running session's lines are: the session HUD widget's line gap apart. */
+    private fun lineStride(font: Font): Int = font.lineHeight + SessionHudFeature.LINE_GAP_PX
 
     /** The top of one text line centred in [row]. */
     private fun centredTextY(row: Rect, font: Font): Int = row.y + (row.height - font.lineHeight) / 2

@@ -20,6 +20,7 @@ import com.dyetracker.rotation.RotationWidgetConfig
 import com.dyetracker.session.FocusArg
 import com.dyetracker.session.GrindSessions
 import com.dyetracker.session.SESSION_FOCUS_DYES
+import com.dyetracker.session.SESSION_REPLACE_SUBCOMMAND
 import com.dyetracker.session.SESSION_USAGE
 import com.dyetracker.session.focusWordStart
 import com.dyetracker.session.parseFocusArg
@@ -472,7 +473,7 @@ object DyeTrackerCommands {
                                 }
                         )
                         .then(
-                            ClientCommands.literal("replace")
+                            ClientCommands.literal(SESSION_REPLACE_SUBCOMMAND)
                                 .then(
                                     ClientCommands.argument(SESSION_DYES_ARG, StringArgumentType.greedyString())
                                         .suggests { _, builder -> suggestFocusDyes(builder) }

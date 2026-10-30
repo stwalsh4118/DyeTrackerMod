@@ -3,6 +3,7 @@ package com.dyetracker.menu
 import com.dyetracker.api.SessionCounterGain
 import com.dyetracker.api.SessionDetail
 import com.dyetracker.api.SessionDyeGain
+import com.dyetracker.api.SessionListResponse
 import com.dyetracker.api.SessionSummary
 import com.dyetracker.session.SESSION_DELETE_CONFIRM_MS
 import com.dyetracker.session.SESSION_STATUS_RUNNING
@@ -16,7 +17,8 @@ import kotlin.test.assertTrue
 /**
  * Unit coverage for the Sessions tab's pure helpers (89-10): the dye picker's picks, what the tab
  * shows, its running header and its picked count; and (89-11) the past sessions: which are listed,
- * a row's text, the detail's header, its focus-first sections and the delete confirm's window.
+ * a row's text, the detail's header, its focus-first sections, the delete confirm's window and a
+ * deleted session dropped from a loaded page.
  */
 class MenuSessionsTest {
 
@@ -125,6 +127,33 @@ class MenuSessionsTest {
     @Test
     fun `no sessions lists none`() {
         assertEquals(emptyList(), listedSessions(emptyList()))
+    }
+
+    // --- withoutSession ------------------------------------------------------
+
+    @Test
+    fun `a deleted session is dropped from its page, the others and the next page kept`() {
+        val page = SessionListResponse(
+            sessions = listOf(summary(id = 3, status = "ended"), summary(id = 2, status = "ended"), summary(id = 1, status = "ended")),
+            nextBefore = NEXT_BEFORE,
+        )
+
+        val pruned = withoutSession(page, 2)
+
+        assertEquals(listOf(3L, 1L), pruned.sessions.map { it.id })
+        assertEquals(NEXT_BEFORE, pruned.nextBefore)
+    }
+
+    @Test
+    fun `a page without the deleted session is unchanged`() {
+        val page = SessionListResponse(sessions = listOf(summary(id = 3, status = "ended")), nextBefore = null)
+
+        assertEquals(page, withoutSession(page, 9))
+    }
+
+    @Test
+    fun `an empty page stays empty`() {
+        assertEquals(SessionListResponse(), withoutSession(SessionListResponse(), 1))
     }
 
     // --- sessionRowText ------------------------------------------------------
@@ -362,6 +391,9 @@ class MenuSessionsTest {
 
         /** When the delete confirm armed in its tests. */
         const val ARMED_AT = 5_000_000L
+
+        /** The `before` of the page after the one a deleted session is dropped from. */
+        const val NEXT_BEFORE = 1_600_000_000_000L
 
         val UTC: ZoneId = ZoneId.of("UTC")
 

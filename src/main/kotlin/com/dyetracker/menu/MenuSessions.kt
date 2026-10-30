@@ -1,6 +1,7 @@
 package com.dyetracker.menu
 
 import com.dyetracker.api.SessionDetail
+import com.dyetracker.api.SessionListResponse
 import com.dyetracker.api.SessionSummary
 import com.dyetracker.dyeprogress.DyeCatalog
 import com.dyetracker.session.SESSION_DELETE_CONFIRM_MS
@@ -111,6 +112,10 @@ data class DetailSections(
 /** The past sessions the Sessions tab lists from [sessions]: all but the running one, which shows above them. */
 fun listedSessions(sessions: List<SessionSummary>): List<SessionSummary> =
     sessions.filter { it.status != SESSION_STATUS_RUNNING }
+
+/** [page] without the deleted session [id], its other sessions and [SessionListResponse.nextBefore] kept. */
+fun withoutSession(page: SessionListResponse, id: Long): SessionListResponse =
+    page.copy(sessions = page.sessions.filterNot { it.id == id })
 
 /**
  * A past session's row: `<date> <start time>  <duration>  <profile>  <focus names>` with its start

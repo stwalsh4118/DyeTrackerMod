@@ -30,8 +30,8 @@ import net.minecraft.client.Minecraft
  */
 object SessionHudFeature {
 
-    /** Vertical gap between the widget's lines, in GUI pixels. */
-    private const val LINE_GAP_PX = 3
+    /** Vertical gap between the widget's lines, in GUI pixels; the Sessions tab spaces its lines the same. */
+    internal const val LINE_GAP_PX = 3
 
     /** The RNG data [localCounters] last flattened, and what it flattened to. Render thread only. */
     private var lastData: PlayerRngData? = null
