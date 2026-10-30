@@ -117,7 +117,9 @@ import kotlin.math.roundToInt
  * cached entry shows at once while it is fetched again in the background, and a failed background
  * fetch keeps it on screen.
  * The Sessions tab has no profile strip: it shows the player's grind session ([SessionsTabView],
- * its state in [sessionsTab]), loaded again each time the tab is opened ([GrindSessions.refresh]).
+ * its state in [sessionsTab]), loaded again each time the tab is opened ([GrindSessions.refresh]),
+ * and their past sessions, also fetched again then ([SessionsTabModel.refreshPast], cached in
+ * [SESSIONS_CACHE]).
  * The strip's status text is the shown tab's: how old its data is, "refreshing…" or "refresh failed". Refresh
  * fetches the shown tab's data again ([MenuRefresh]): on the Dyes tab the dyes and the collection,
  * on the Collection tab the collection (and the dyes while they aren't loaded).
@@ -351,15 +353,6 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
     private var historyDye: String? = null
 
     /**
-     * The Sessions tab's picker, picks and running start or stop; its search field is a widget only
-     * while the picker is open, focused when it opens.
-     */
-    private val sessionsTab = SessionsTabModel(
-        addField = { field -> setFocused(addRenderableWidget(field)) },
-        removeField = { field -> removeWidget(field) },
-    )
-
-    /**
      * Refresh is ignored while the shown tab's fetch runs: on the Collection tab a collection fetch
      * or a dyes load behind Loading ([MenuRefresh.collectionTabBlocked]), on the Achievements tab an
      * achievements fetch, on the History tab a history fetch, else a dyes load ([fetchRunning]).
@@ -374,6 +367,18 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
         }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * The Sessions tab's picker, picks and running start or stop; its search field is a widget only
+     * while the picker is open, focused when it opens. Its past sessions and their detail are
+     * fetched on [scope], a result posted after the screen closed dropped.
+     */
+    private val sessionsTab = SessionsTabModel(
+        scope,
+        post = { Minecraft.getInstance().execute(it) },
+        addField = { field -> setFocused(addRenderableWidget(field)) },
+        removeField = { field -> removeWidget(field) },
+    )
 
     /**
      * The collection for the profile the strip shows, one result shared by the Dyes tab's OBTAINED
@@ -743,6 +748,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
         achievementsFetch.close()
         historyFetch.close()
         historySeriesFetch.close()
+        sessionsTab.close()
         scope.cancel()
         super.removed()
     }
@@ -757,19 +763,25 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
             val next = MenuTab.valueOf(tabPill.key)
             if (next == MenuTab.SETTINGS && clientIdField == null) addClientIdField()
             if (next != MenuTab.SETTINGS) removeClientIdField()
-            if (next != MenuTab.SESSIONS) sessionsTab.closePicker()
+            if (next != MenuTab.SESSIONS) {
+                sessionsTab.closePicker()
+                sessionsTab.closeDetail()
+            }
             tab = next
             when (tab) {
                 MenuTab.COLLECTION -> ensureCollection() // reuses the Dyes tab's collection; retries a failed one
                 MenuTab.ACHIEVEMENTS -> ensureAchievements() // fetched once per profile; retries a failed one
                 MenuTab.HISTORY -> ensureHistory() // fetched once per profile and period; retries a failed one
-                MenuTab.SESSIONS -> GrindSessions.refresh() // the running session as the API has it now
+                MenuTab.SESSIONS -> {
+                    GrindSessions.refresh() // the running session as the API has it now
+                    sessionsTab.refreshPast() // and the past sessions, the cached list showing meanwhile
+                }
                 MenuTab.DYES, MenuTab.SETTINGS -> Unit
             }
             return true
         }
         if (tab == MenuTab.SETTINGS) return clickSettings(click.x(), click.y(), doubled)
-        if (tab == MenuTab.SESSIONS) return SessionsTabView.click(font, sessionsTab, sessionsArea(), click.x(), click.y())
+        if (tab == MenuTab.SESSIONS) return SessionsTabView.click(font, sessionsTab, sessionsArea(), click.x(), click.y(), doubled)
         val dyes = visibleDyes()
         val grid = gridGeometry(dyes.size)
         val currentStrip = strip
