@@ -13,9 +13,11 @@ object YoutubePlayback {
     private const val SLIDER_MAX = 1.0
 
     /**
-     * Whether the player is on screen: YouTube is [enabled], the player is [inWorld], and either the
-     * control screen is open ([controlScreenOpen]) or the HUD panel is drawn (not [hudHidden] by F1,
-     * and [widgetVisible]). The HUD edit screen counts as drawn: the live video stays visible there.
+     * Whether the player is on screen: YouTube is [enabled], the player is [inWorld], the DyeTracker
+     * menu or a screen on its near-opaque background isn't open ([menuOpen], Q29), and either the
+     * control screen is open ([controlScreenOpen]) or the HUD panel is drawn: [widgetVisible], and
+     * not [hudHidden] by F1 unless the HUD edit screen is open ([editScreenOpen]), which draws the
+     * live video with F1 on too.
      */
     fun panelShown(
         enabled: Boolean,
@@ -23,7 +25,11 @@ object YoutubePlayback {
         hudHidden: Boolean,
         widgetVisible: Boolean,
         controlScreenOpen: Boolean,
-    ): Boolean = enabled && inWorld && (controlScreenOpen || (!hudHidden && widgetVisible))
+        editScreenOpen: Boolean,
+        menuOpen: Boolean,
+    ): Boolean =
+        enabled && inWorld && !menuOpen &&
+            (controlScreenOpen || (widgetVisible && (!hudHidden || editScreenOpen)))
 
     /**
      * The volume to give the player: [volumePercent] (clamped to 0–100) scaled by Minecraft's

@@ -38,7 +38,7 @@ object YoutubeHudFeature {
             if (!ConfigManager.isYoutubeEnabled() || client.currentScreen() is YoutubeScreen) {
                 emptyList()
             } else {
-                val placement = ConfigManager.youtubePlacements.all().firstOrNull() ?: YoutubeWidgetConfig()
+                val placement = ConfigManager.youtubePlacement()
                 // The host draws, and the edit screen starts scaling from, the floored scale. The
                 // stored value is lower only if an old file had it; the editor never writes lower.
                 val scale = YoutubePanelSize.effectiveScale(placement.scale)

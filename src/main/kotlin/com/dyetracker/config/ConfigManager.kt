@@ -99,6 +99,9 @@ object ConfigManager {
         lock = youtubeLock,
     )
 
+    /** The YouTube HUD panel's placement (PBI 83), or the default one before it has been seeded. */
+    fun youtubePlacement(): YoutubeWidgetConfig = youtubePlacements.all().firstOrNull() ?: YoutubeWidgetConfig()
+
     private val json = Json {
         prettyPrint = true
         encodeDefaults = true

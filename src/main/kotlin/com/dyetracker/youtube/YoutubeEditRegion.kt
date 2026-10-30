@@ -55,8 +55,7 @@ object YoutubeEditRegion : InteractiveRegion {
         return YoutubePanelSize.localToBrowserPx(localX - video.x, localY - video.y, scale, guiScale)
     }
 
-    private fun placement(): YoutubeWidgetConfig =
-        ConfigManager.youtubePlacements.all().firstOrNull() ?: YoutubeWidgetConfig()
+    private fun placement(): YoutubeWidgetConfig = ConfigManager.youtubePlacement()
 
     private fun guiScale(): Int = Minecraft.getInstance().window.guiScale
 }

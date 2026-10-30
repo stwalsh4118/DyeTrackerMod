@@ -68,6 +68,12 @@ class YoutubeScreen(private val parent: Screen?) : Screen(Component.literal(TITL
     /** Why the last link from the field didn't play, shown under it until [Status.untilMs]. */
     private var status: Status? = null
 
+    /**
+     * True once the browser has been given focus with a frame to show. On a first run the browser
+     * only appears after [init], whose focus call then had no browser to reach.
+     */
+    private var browserFocused = false
+
     override fun init() {
         super.init()
         player = youtubePlayerRect(width, height)
@@ -96,7 +102,7 @@ class YoutubeScreen(private val parent: Screen?) : Screen(Component.literal(TITL
             UiDraw.drawText(
                 context,
                 font,
-                NOT_READY_TEXT,
+                YoutubeSetupState.label(YoutubeBrowser.setupView()),
                 0,
                 (height - font.lineHeight) / 2,
                 UiTheme.Colors.TEXT_PRIMARY,
@@ -106,7 +112,13 @@ class YoutubeScreen(private val parent: Screen?) : Screen(Component.literal(TITL
             return
         }
         val view = YoutubeBrowser.textureView()
-        if (view != null) context.blitBrowser(view, player.x, player.y, player.right, player.bottom)
+        if (view != null) {
+            if (!browserFocused) {
+                YoutubeBrowser.setFocus(true)
+                browserFocused = true
+            }
+            context.blitBrowser(view, player.x, player.y, player.right, player.bottom)
+        }
         context.requestCursor(YoutubeBrowser.cursorType())
     }
 
@@ -114,6 +126,7 @@ class YoutubeScreen(private val parent: Screen?) : Screen(Component.literal(TITL
         if (!player.contains(click.x(), click.y())) return super.mouseClicked(click, doubled)
         // Keys go back to the browser.
         setFocused(null)
+        YoutubeBrowser.setFocus(true)
         pressInsidePlayer = true
         YoutubeBrowser.forwardMouseClicked(browserX(click.x()), browserY(click.y()), click, doubled)
         return true
@@ -221,7 +234,6 @@ class YoutubeScreen(private val parent: Screen?) : Screen(Component.literal(TITL
 
     private companion object {
         const val TITLE = "YouTube"
-        const val NOT_READY_TEXT = "YouTube is not ready. Run /dyetracker youtube on."
         const val LINK_FIELD_LABEL = "YouTube link"
         const val LINK_FIELD_HINT = "Paste a YouTube link and press Enter"
         const val STATUS_MS = 3_000L

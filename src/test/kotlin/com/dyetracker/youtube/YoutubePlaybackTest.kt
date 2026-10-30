@@ -19,7 +19,17 @@ class YoutubePlaybackTest {
         hudHidden: Boolean = false,
         widgetVisible: Boolean = true,
         controlScreenOpen: Boolean = false,
-    ) = YoutubePlayback.panelShown(enabled, inWorld, hudHidden, widgetVisible, controlScreenOpen)
+        editScreenOpen: Boolean = false,
+        menuOpen: Boolean = false,
+    ) = YoutubePlayback.panelShown(
+        enabled = enabled,
+        inWorld = inWorld,
+        hudHidden = hudHidden,
+        widgetVisible = widgetVisible,
+        controlScreenOpen = controlScreenOpen,
+        editScreenOpen = editScreenOpen,
+        menuOpen = menuOpen,
+    )
 
     @Test
     fun `the panel is shown when on, in a world, with the HUD and widget visible`() {
@@ -60,6 +70,34 @@ class YoutubePlaybackTest {
     fun `the control screen does not count out of a world or with YouTube off`() {
         assertFalse(shown(inWorld = false, controlScreenOpen = true))
         assertFalse(shown(enabled = false, controlScreenOpen = true))
+    }
+
+    @Test
+    fun `the HUD edit screen counts as shown with F1 on, as it draws the live video`() {
+        assertTrue(shown(hudHidden = true, editScreenOpen = true))
+    }
+
+    @Test
+    fun `F1 on with no screen open is not shown`() {
+        assertFalse(shown(hudHidden = true, editScreenOpen = false))
+    }
+
+    @Test
+    fun `the HUD edit screen does not count as shown with the widget toggled off`() {
+        assertFalse(shown(widgetVisible = false, editScreenOpen = true))
+        assertFalse(shown(widgetVisible = false, hudHidden = true, editScreenOpen = true))
+    }
+
+    @Test
+    fun `the DyeTracker menu counts as not shown even when everything else shows (Q29)`() {
+        assertFalse(shown(menuOpen = true))
+        assertFalse(shown(menuOpen = true, editScreenOpen = true))
+        assertFalse(shown(menuOpen = true, controlScreenOpen = true))
+    }
+
+    @Test
+    fun `the control screen with no menu open counts as shown`() {
+        assertTrue(shown(controlScreenOpen = true, menuOpen = false))
     }
 
     @Test

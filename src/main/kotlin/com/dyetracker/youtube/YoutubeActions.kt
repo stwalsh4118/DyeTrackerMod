@@ -254,8 +254,7 @@ object YoutubeActions {
     }
 
     /** Whether the HUD panel's saved placement is visible (visible before it has one). */
-    fun isWidgetVisible(): Boolean =
-        ConfigManager.youtubePlacements.all().firstOrNull()?.visible ?: YoutubeWidgetConfig().visible
+    fun isWidgetVisible(): Boolean = ConfigManager.youtubePlacement().visible
 
     /**
      * Play or pause the video ([pauseCommandJs]: only pause while it isn't on screen), sending the

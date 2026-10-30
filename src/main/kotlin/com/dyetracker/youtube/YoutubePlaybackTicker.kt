@@ -3,9 +3,14 @@ package com.dyetracker.youtube
 import com.dyetracker.client.currentScreen
 import com.dyetracker.client.isHudHidden
 import com.dyetracker.config.ConfigManager
+import com.dyetracker.menu.DyeTrackerMenuScreen
+import com.dyetracker.ui.edit.WidgetEditScreen
+import com.dyetracker.ui.picker.DyePickerScreen
+import com.dyetracker.ui.theme.ThemeScreen
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.Screen
 
 /** Pauses the relay page's player if it is playing, holding it for [SHOW_JS]. */
 private val HIDE_JS = relayJs("hide()")
@@ -67,15 +72,25 @@ object YoutubePlaybackTicker {
 
     /** Whether the player is on screen right now ([YoutubePlayback.panelShown] for [client]). */
     fun isShownNow(client: Minecraft): Boolean {
-        val placement = ConfigManager.youtubePlacements.all().firstOrNull() ?: YoutubeWidgetConfig()
+        val screen = client.currentScreen()
         return YoutubePlayback.panelShown(
             enabled = ConfigManager.isYoutubeEnabled(),
             inWorld = client.level != null,
             hudHidden = client.isHudHidden(),
-            widgetVisible = placement.visible,
-            controlScreenOpen = client.currentScreen() is YoutubeScreen,
+            widgetVisible = ConfigManager.youtubePlacement().visible,
+            controlScreenOpen = screen is YoutubeScreen,
+            editScreenOpen = screen is WidgetEditScreen,
+            menuOpen = isMenuScreen(screen),
         )
     }
+
+    /**
+     * True for the DyeTracker menu and the mod screens drawn on its near-opaque menu background
+     * (the Theme screen and the dye picker): they cover the panel, so the player counts as not
+     * shown while one is open (Q29).
+     */
+    private fun isMenuScreen(screen: Screen?): Boolean =
+        screen is DyeTrackerMenuScreen || screen is ThemeScreen || screen is DyePickerScreen
 
     /** Count the player as not shown, without sending `hide()`: for "off", which pauses it itself. */
     fun resetShown() {
