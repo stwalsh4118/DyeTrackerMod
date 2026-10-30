@@ -3,7 +3,9 @@ package com.dyetracker.session
 import com.dyetracker.api.SessionDetail
 import com.dyetracker.api.SessionDyeGain
 import com.dyetracker.dyeprogress.DyeCatalog
+import com.dyetracker.dyeprogress.DyeOption
 import com.dyetracker.dyeprogress.rotationPercentText
+import com.dyetracker.ui.theme.themeDyeOptions
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToLong
@@ -30,6 +32,17 @@ private val SESSION_HUD_PLACEHOLDER_LINES = listOf("Session 0m", "Focus dyes sho
 
 /** Splits the `start` argument into dye ids. */
 private val FOCUS_SEPARATOR = Regex("\\s+")
+
+/**
+ * The dyes a session can focus, as the Sessions tab's picker and the `start` / `replace`
+ * tab-completion offer them and [parseFocusArg] accepts them: the 42 catalog dyes the API takes
+ * ([themeDyeOptions], the [DyeCatalog] dyes in `DYE_DEFINITIONS`), never a retired Fire Sale dye,
+ * which the API would refuse with a 400.
+ */
+val SESSION_FOCUS_DYES: List<DyeOption> by lazy { themeDyeOptions() }
+
+/** The ids of [SESSION_FOCUS_DYES], [parseFocusArg]'s known ids. */
+private val SESSION_FOCUS_DYE_IDS: Set<String> by lazy { SESSION_FOCUS_DYES.mapTo(HashSet()) { it.dyeId } }
 
 /**
  * [ms] as hours and minutes, rounded down: `1h 23m` from an hour, `45m` under it, `<1m` under a
@@ -161,10 +174,10 @@ sealed interface FocusArg {
 }
 
 /**
- * Parse the space-separated dye ids in [raw] against [knownIds] (by default every
- * [DyeCatalog] id). Blank input is no focus.
+ * Parse the space-separated dye ids in [raw] against [knownIds] (by default the dyes a session can
+ * focus, [SESSION_FOCUS_DYES]). Blank input is no focus.
  */
-fun parseFocusArg(raw: String, knownIds: Set<String> = DyeCatalog.all.mapTo(HashSet()) { it.dyeId }): FocusArg {
+fun parseFocusArg(raw: String, knownIds: Set<String> = SESSION_FOCUS_DYE_IDS): FocusArg {
     val ids = raw.trim().split(FOCUS_SEPARATOR).filter { it.isNotEmpty() }.distinct()
     ids.firstOrNull { it !in knownIds }?.let { return FocusArg.Unknown(it) }
     return FocusArg.Dyes(ids)

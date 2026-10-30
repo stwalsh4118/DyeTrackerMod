@@ -9,6 +9,7 @@ import com.dyetracker.dyeprogress.DyeCatalog
 import com.dyetracker.dyeprogress.DyeOption
 import com.dyetracker.session.CurrentSession
 import com.dyetracker.session.GrindSessions
+import com.dyetracker.session.SESSION_FOCUS_DYES
 import com.dyetracker.session.SESSION_STATUS_FINALIZING
 import com.dyetracker.session.SessionHudFeature
 import com.dyetracker.session.sessionHudLines
@@ -63,7 +64,7 @@ internal class SessionsTabModel(
     var picked: List<String> = emptyList()
         private set
 
-    /** The search field's text; the picker lists the dyes [DyeCatalog.filter] keeps for it. */
+    /** The search field's text; the picker lists the [SESSION_FOCUS_DYES] [DyeCatalog.filter] keeps for it. */
     var query = ""
         private set
 
@@ -349,8 +350,9 @@ internal class SessionsTabModel(
  * header ([sessionsRunningHeader], live) with a Stop button, over the session HUD widget's lines
  * ([sessionHudLines] without its own header) scrolling below; with none running a Start session
  * button; and the dye picker it opens: a search field, the picked count, Cancel and Start, then
- * every [DyeCatalog] dye the search keeps as a toggle row (the picked ones highlighted, with their
- * place in the pick order) scrolling below, and a failed start's error between them.
+ * every dye a session can focus ([SESSION_FOCUS_DYES]) the search keeps as a toggle row (the
+ * picked ones highlighted, with their place in the pick order) scrolling below, and a failed
+ * start's error between them.
  *
  * Below the running session's lines or the Start session button, in the same scrolling list, the
  * past sessions (89-11): a heading, then a row per session ([sessionRowText], a finalizing one
@@ -602,7 +604,7 @@ internal object SessionsTabView {
         when (state) {
             SessionsTabState.RUNNING -> Content(session?.let { bodyLines(it, nowMs) }.orEmpty(), emptyList(), pastList(model))
             SessionsTabState.IDLE -> Content(emptyList(), emptyList(), pastList(model))
-            SessionsTabState.PICKING -> Content(emptyList(), DyeCatalog.filter(model.query), null)
+            SessionsTabState.PICKING -> Content(emptyList(), DyeCatalog.filter(model.query, SESSION_FOCUS_DYES), null)
             SessionsTabState.UNLINKED -> Content(emptyList(), emptyList(), null)
         }
 

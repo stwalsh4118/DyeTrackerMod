@@ -19,6 +19,7 @@ import com.dyetracker.rotation.RotationPlacementEditor
 import com.dyetracker.rotation.RotationWidgetConfig
 import com.dyetracker.session.FocusArg
 import com.dyetracker.session.GrindSessions
+import com.dyetracker.session.SESSION_FOCUS_DYES
 import com.dyetracker.session.SESSION_USAGE
 import com.dyetracker.session.focusWordStart
 import com.dyetracker.session.parseFocusArg
@@ -630,10 +631,13 @@ object DyeTrackerCommands {
         }
     }
 
-    /** Suggest dye ids for the last word of the `start` / `replace` argument. */
+    /**
+     * Suggest the ids of the dyes a session can focus ([SESSION_FOCUS_DYES]) for the last word of
+     * the `start` / `replace` argument.
+     */
     private fun suggestFocusDyes(builder: SuggestionsBuilder): CompletableFuture<Suggestions> =
         SharedSuggestionProvider.suggest(
-            DyeCatalog.all.map { it.dyeId },
+            SESSION_FOCUS_DYES.map { it.dyeId },
             builder.createOffset(builder.start + focusWordStart(builder.remaining)),
         )
 

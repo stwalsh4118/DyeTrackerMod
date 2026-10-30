@@ -2,14 +2,17 @@ package com.dyetracker.session
 
 import com.dyetracker.api.SessionDetail
 import com.dyetracker.api.SessionDyeGain
+import com.dyetracker.dyeprogress.DyeCatalog
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Unit coverage for the grind-session chat text (89-7): the duration (`1h 23m`, `45m`, `<1m`),
  * the stop/status summary (focus dyes, else the top 3 by chance; `no gain yet`; no rate without
  * `perHour`), the start and already-running lines, the replace command, and the `start` argument
- * parser; and the HUD widget's lines (89-9): the local-clock timer, focus or top-3 dye lines with
+ * parser, which (like the dye picker and tab-completion) knows only the 42 catalog dyes, never the
+ * retired Fire Sale ones; and the HUD widget's lines (89-9): the local-clock timer, focus or top-3 dye lines with
  * `·` parts, the capped live counter lines, and when the widget shows them or its edit placeholder.
  */
 class SessionTextTest {
@@ -41,6 +44,11 @@ class SessionTextTest {
         status = status,
         durationMs = durationMs,
         dyes = dyes,
+    )
+
+    /** The retired Fire Sale dyes: in [DyeCatalog], not in the API's catalog, so no session can focus them. */
+    private val retiredDyeIds = listOf(
+        "aurora", "black_ice", "lava", "lucky", "ocean", "pastel_sky", "portal", "rose", "snowflake", "warden",
     )
 
     // --- formatDuration ------------------------------------------------------
@@ -362,6 +370,28 @@ class SessionTextTest {
     @Test
     fun `parseFocusArg tolerates extra whitespace`() {
         assertEquals(FocusArg.Dyes(listOf("bone", "carmine")), parseFocusArg("  bone   carmine "))
+    }
+
+    @Test
+    fun `parseFocusArg rejects every retired Fire Sale dye`() {
+        retiredDyeIds.forEach { id ->
+            assertEquals(FocusArg.Unknown(id), parseFocusArg("bone $id"), "retired dye $id")
+        }
+    }
+
+    // --- SESSION_FOCUS_DYES --------------------------------------------------
+
+    @Test
+    fun `the retired Fire Sale dyes are in the dye catalog`() {
+        val catalogIds = DyeCatalog.all.map { it.dyeId }.toSet()
+        assertTrue(catalogIds.containsAll(retiredDyeIds), "Not in DyeCatalog: ${retiredDyeIds - catalogIds}")
+    }
+
+    @Test
+    fun `a session can focus the 42 catalog dyes and no retired one`() {
+        val ids = SESSION_FOCUS_DYES.map { it.dyeId }
+        assertEquals(42, ids.size)
+        assertEquals(emptyList(), ids.filter { it in retiredDyeIds })
     }
 
     // --- focusWordStart ------------------------------------------------------
