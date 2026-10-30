@@ -27,6 +27,16 @@ object YoutubePlayback {
         val percent = volumePercent.coerceIn(YoutubeConstants.VOLUME_MIN, YoutubeConstants.VOLUME_MAX)
         return Math.round(percent * master.coerceIn(MASTER_MIN, MASTER_MAX))
     }
+
+    /**
+     * Script that moves the video [deltaSeconds] from where it is (negative is back), clamped to
+     * [YoutubeConstants.SEEK_LIMIT_SECONDS] either way. The relay page ignores it while the video
+     * hasn't started, so a seek never starts an unseen video.
+     */
+    fun seekJs(deltaSeconds: Int): String {
+        val delta = deltaSeconds.coerceIn(-YoutubeConstants.SEEK_LIMIT_SECONDS, YoutubeConstants.SEEK_LIMIT_SECONDS)
+        return relayJs("seek($delta)")
+    }
 }
 
 /** A change in whether the player is on screen. */

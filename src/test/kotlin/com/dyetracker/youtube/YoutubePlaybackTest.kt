@@ -8,7 +8,8 @@ import kotlin.test.assertTrue
 
 /**
  * The pause rules and volume of task 83-5: when the panel counts as shown, the effective volume,
- * the show/hide edge tracker, the link restored on join, and which script `pause` sends.
+ * the show/hide edge tracker, the link restored on join, and which script `pause` sends; and the
+ * relative seek of task 83-9.
  */
 class YoutubePlaybackTest {
 
@@ -155,6 +156,33 @@ class YoutubePlaybackTest {
     fun `with YouTube off inside the load resync window hide is sent`() {
         assertEquals(HIDE_JS, resyncJs(resyncTicksLeft = 1, shown = false, enabled = false))
         assertEquals(HIDE_JS, resyncJs(resyncTicksLeft = 1, shown = true, enabled = false))
+    }
+
+    @Test
+    fun `seek steps 10 seconds and is limited to an hour either way`() {
+        assertEquals(10, YoutubeConstants.SEEK_STEP_SECONDS)
+        assertEquals(3600, YoutubeConstants.SEEK_LIMIT_SECONDS)
+    }
+
+    @Test
+    fun `seek sends the relative seek call`() {
+        assertEquals("window.dyetracker&&window.dyetracker.seek(10)", YoutubePlayback.seekJs(10))
+        assertEquals("window.dyetracker&&window.dyetracker.seek(-10)", YoutubePlayback.seekJs(-10))
+    }
+
+    @Test
+    fun `seek clamps the delta to the seek limit`() {
+        assertEquals("window.dyetracker&&window.dyetracker.seek(3600)", YoutubePlayback.seekJs(99999))
+        assertEquals("window.dyetracker&&window.dyetracker.seek(-3600)", YoutubePlayback.seekJs(-99999))
+        assertEquals("window.dyetracker&&window.dyetracker.seek(3600)", YoutubePlayback.seekJs(3600))
+        assertEquals("window.dyetracker&&window.dyetracker.seek(-3600)", YoutubePlayback.seekJs(-3600))
+    }
+
+    @Test
+    fun `the seek line signs a positive delta`() {
+        assertEquals("YouTube: seek +10 s.", seekLine(10))
+        assertEquals("YouTube: seek -30 s.", seekLine(-30))
+        assertEquals("YouTube: seek 0 s.", seekLine(0))
     }
 
     private companion object {

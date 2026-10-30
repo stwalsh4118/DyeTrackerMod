@@ -24,6 +24,9 @@ internal const val YOUTUBE_OFF_LINE = "YouTube is off. Turn it on with /dyetrack
 
 private const val STARTING_LINE = "YouTube: starting Chromium…"
 
+private const val SEEK_LINE_PREFIX = "YouTube: seek "
+private const val SEEK_LINE_SUFFIX = " s."
+
 /** Pauses the relay page's player. */
 private val PAUSE_JS = relayJs("pause()")
 
@@ -38,6 +41,12 @@ internal fun youtubeOffLine(): Component = Component.literal(YOUTUBE_OFF_LINE).w
  * pause, so the command never starts a video that isn't on screen.
  */
 internal fun pauseCommandJs(shown: Boolean): String = if (shown) TOGGLE_JS else PAUSE_JS
+
+/** The line a seek of [deltaSeconds] sends, such as "YouTube: seek +10 s.": a positive delta gets a `+`. */
+internal fun seekLine(deltaSeconds: Int): String {
+    val sign = if (deltaSeconds > 0) "+" else ""
+    return SEEK_LINE_PREFIX + sign + deltaSeconds + SEEK_LINE_SUFFIX
+}
 
 /**
  * The chat line for Chromium start-up [stage], or null for a stage with no line of its own.
@@ -159,6 +168,17 @@ object YoutubeActions {
         if (!requireEnabled(feedback)) return
         YoutubeBrowser.runJs(pauseCommandJs(YoutubePlaybackTicker.isShownNow(Minecraft.getInstance())))
         feedback(Component.literal(PLAY_PAUSE_LINE).withStyle(ChatFormatting.GREEN))
+    }
+
+    /**
+     * Move the video [deltaSeconds] from where it is (negative is back), sending the result to
+     * [feedback], or the off line when YouTube is off. Never plays: the relay page ignores a seek
+     * while the video hasn't started and keeps a paused video paused.
+     */
+    fun seek(deltaSeconds: Int, feedback: (Component) -> Unit) {
+        if (!requireEnabled(feedback)) return
+        YoutubeBrowser.runJs(YoutubePlayback.seekJs(deltaSeconds))
+        feedback(Component.literal(seekLine(deltaSeconds)).withStyle(ChatFormatting.GREEN))
     }
 
     /** Stop the video, sending the result to [feedback], or the off line when YouTube is off. */

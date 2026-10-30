@@ -1,5 +1,8 @@
 {
   "key.dyetracker.edit_overlays": "Edit HUD Widgets",
   "key.dyetracker.open_menu": "Open DyeTracker Menu",
+  "key.dyetracker.youtube_play_pause": "YouTube: play/pause",
+  "key.dyetracker.youtube_seek_back": "YouTube: back 10 s",
+  "key.dyetracker.youtube_seek_forward": "YouTube: forward 10 s",
   "key.category.dyetracker.main": "DyeTracker"
 }

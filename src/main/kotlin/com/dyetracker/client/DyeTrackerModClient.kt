@@ -24,6 +24,7 @@ import com.dyetracker.ui.texture.ImageTextureManager
 import com.dyetracker.youtube.YoutubeActions
 import com.dyetracker.youtube.YoutubeBrowser
 import com.dyetracker.youtube.YoutubeHudFeature
+import com.dyetracker.youtube.YoutubeKeys
 import com.dyetracker.youtube.YoutubePlaybackTicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -67,6 +68,7 @@ class DyeTrackerModClient : ClientModInitializer {
         YoutubeHudFeature.register()
         EditModeKeybind.register()
         MenuKeybind.register()
+        YoutubeKeys.register()
         DyeProgressPoller.start()
         SkyBlockTracker.register()
         DiscordPresence.start()

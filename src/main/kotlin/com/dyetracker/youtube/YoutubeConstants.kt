@@ -42,6 +42,12 @@ object YoutubeConstants {
      */
     const val LOAD_RESYNC_TICKS = 100
 
+    /** How far the back and forward keys move the video, in seconds. */
+    const val SEEK_STEP_SECONDS = 10
+
+    /** The furthest one seek moves the video either way, in seconds (an hour). */
+    const val SEEK_LIMIT_SECONDS = 3600
+
     /** A bare YouTube video ID: 11 letters, digits, dashes or underscores. */
     val VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
 

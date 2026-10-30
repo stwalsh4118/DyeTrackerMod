@@ -72,14 +72,18 @@ object DyeTrackerCommands {
     /** The subcommands registered under `/dyetracker spotify`, in [SPOTIFY_USAGE] order. */
     internal val SPOTIFY_SUBCOMMANDS = listOf("help", "clientid", "login", "logout", "now", "toggle", "edit", "tint")
 
-    /** The `/dyetracker youtube` usage (PBI 83), shown for a bare `play` or `volume` and in the help. */
-    internal const val YOUTUBE_USAGE = "/dyetracker youtube [on|off|play <link>|pause|stop|volume <0-100>|toggle|edit]"
+    /** The `/dyetracker youtube` usage (PBI 83), shown for a bare `play`, `volume` or `seek` and in the help. */
+    internal const val YOUTUBE_USAGE =
+        "/dyetracker youtube [on|off|play <link>|pause|stop|volume <0-100>|toggle|edit|seek <±seconds>]"
 
     /** The subcommands registered under `/dyetracker youtube`, in [YOUTUBE_USAGE] order. */
-    internal val YOUTUBE_SUBCOMMANDS = listOf("on", "off", "play", "pause", "stop", "volume", "toggle", "edit")
+    internal val YOUTUBE_SUBCOMMANDS = listOf("on", "off", "play", "pause", "stop", "volume", "toggle", "edit", "seek")
 
     /** The argument of `/dyetracker youtube volume`. */
     private const val YOUTUBE_VOLUME_ARG = "percent"
+
+    /** The argument of `/dyetracker youtube seek`. */
+    private const val YOUTUBE_SEEK_ARG = "seconds"
 
     private val gifCommandScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -629,6 +633,29 @@ object DyeTrackerCommands {
                                     1
                                 }
                         )
+                        .then(
+                            ClientCommands.literal("seek")
+                                .then(
+                                    ClientCommands.argument(
+                                        YOUTUBE_SEEK_ARG,
+                                        IntegerArgumentType.integer(
+                                            -YoutubeConstants.SEEK_LIMIT_SECONDS,
+                                            YoutubeConstants.SEEK_LIMIT_SECONDS,
+                                        ),
+                                    )
+                                        .executes { context ->
+                                            handleYoutubeSeekCommand(
+                                                context.source,
+                                                IntegerArgumentType.getInteger(context, YOUTUBE_SEEK_ARG),
+                                            )
+                                            1
+                                        }
+                                )
+                                .executes { context ->
+                                    sendYoutubeUsage(context.source)
+                                    1
+                                }
+                        )
                         // Bare `/dyetracker youtube` opens the control screen.
                         .executes { context ->
                             handleYoutubeCommand(context.source)
@@ -849,6 +876,10 @@ object DyeTrackerCommands {
 
     private fun handleYoutubeVolumeCommand(source: FabricClientCommandSource, percent: Int) {
         YoutubeActions.setVolume(percent) { source.sendFeedback(it) }
+    }
+
+    private fun handleYoutubeSeekCommand(source: FabricClientCommandSource, seconds: Int) {
+        YoutubeActions.seek(seconds) { source.sendFeedback(it) }
     }
 
     private fun handleYoutubeToggleCommand(source: FabricClientCommandSource) {
