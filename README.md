@@ -67,6 +67,16 @@ New features ship for Minecraft **26.1.2**, **26.2** and **26.3**. The **1.21.10
 | `/dyetracker discord <on\|off>` | Turn [Discord Rich Presence](#discord-rich-presence) on or off; `/dyetracker discord` on its own shows whether it's on (Minecraft 26.1.2, 26.2 and 26.3 only) |
 | `/dyetracker discord hunt <dye\|clear>` | Pick the dye your Discord card says you're hunting (Tab completes it), or clear it; `/dyetracker discord hunt` on its own shows the current pick (Minecraft 26.1.2, 26.2 and 26.3 only) |
 | `/dyetracker spotify …` | Set up and control the Spotify widget (see [Spotify widget](#spotify-widget); Minecraft 26.1.2, 26.2 and 26.3 only) |
+| `/dyetracker youtube` | Open the YouTube player screen (see [YouTube player](#youtube-player); Minecraft 26.1.2, 26.2 and 26.3 only) |
+| `/dyetracker youtube <on\|off>` | Turn the YouTube player on or off. The first time, it asks before downloading Chromium (Minecraft 26.1.2, 26.2 and 26.3 only) |
+| `/dyetracker youtube play <link>` | Play a YouTube video, playlist or live link, or an 11-character video ID (Minecraft 26.1.2, 26.2 and 26.3 only) |
+| `/dyetracker youtube pause` | Play or pause the video while the panel is on screen; while it's hidden, only pause (Minecraft 26.1.2, 26.2 and 26.3 only) |
+| `/dyetracker youtube stop` | Stop the video (Minecraft 26.1.2, 26.2 and 26.3 only) |
+| `/dyetracker youtube volume <0-100>` | Set the player's volume; Minecraft's master volume scales it (Minecraft 26.1.2, 26.2 and 26.3 only) |
+| `/dyetracker youtube toggle` | Show or hide the YouTube panel (Minecraft 26.1.2, 26.2 and 26.3 only) |
+| `/dyetracker youtube edit` | Open edit mode to move or scale the YouTube panel (Minecraft 26.1.2, 26.2 and 26.3 only) |
+| `/dyetracker youtube seek <±seconds>` | Move the video back (negative) or forward, up to 3600 seconds either way (Minecraft 26.1.2, 26.2 and 26.3 only) |
+| `/dyetracker youtube remove` | Delete the downloaded Chromium and turn YouTube off (Minecraft 26.1.2, 26.2 and 26.3 only) |
 | `/dyetracker theme` | Show your current [theme](#themes) (Minecraft 26.1.2, 26.2 and 26.3 only) |
 | `/dyetracker theme <name>` | Switch to a preset theme: `default`, `neutral`, `midnight`, `forest`, `sunset` or `ice` (Tab completes it; Minecraft 26.1.2, 26.2 and 26.3 only) |
 | `/dyetracker theme dye <dye>` | Theme the mod after a dye (Tab completes it; Minecraft 26.1.2, 26.2 and 26.3 only) |
@@ -265,6 +275,95 @@ No beat sync: Spotify no longer offers tempo or beat data to new apps.
 
 The menu's Settings tab does the same from its **Spotify** section: log in or out, paste your Client ID and click **Save**, and switch the **Spotify widget** and **Tint all widgets** on or off.
 
+### YouTube player
+
+The YouTube player is in the Minecraft **26.1.2**, **26.2** and **26.3** builds only. It's off until you turn it on.
+
+It plays YouTube videos, playlists and live streams in a panel on your HUD, and has a larger player screen for YouTube's own controls. It runs a small Chromium browser inside Minecraft.
+
+**Turn it on**
+
+- `/dyetracker youtube on`, or Settings tab → **YouTube**.
+- The first time, a **Download Chromium?** dialog asks before anything downloads. Chromium is about 160 MB on Windows and 136–148 MB on macOS and Linux, downloaded once. **No** keeps YouTube off.
+- Every other way of starting Chromium (playing a link, opening the player) asks the same way when Chromium isn't downloaded yet.
+- The panel and the Settings row show how setup is going: `Downloading Chromium 42%`, `Extracting Chromium…`, `Starting Chromium…`, then `Ready`. Chat says `YouTube: ready.` once it has started.
+- If Chromium can't start in your launcher, you'll see a message and the feature turns itself off. The message is `YouTube couldn't start Chromium. It may not be supported in this launcher.` Until you restart Minecraft, turning it on again only shows that message.
+
+**Play something**
+
+- `/dyetracker youtube play <link>`, the link field in the player screen (press Enter), or Settings tab → **YouTube link** (press Enter or **Play**).
+- It takes video links (`youtube.com/watch?v=…`, `youtu.be/…`, `/shorts/…`, `/live/…`), playlist links, and a bare 11-character video ID. There's no search: anything else gets `Not a YouTube link. Paste a video, playlist or live link, or an 11-character video ID.`
+- While YouTube is off, these say `YouTube is off. Turn it on with /dyetracker youtube on`.
+
+**The player screen**
+
+- Open it with `/dyetracker youtube`, Settings tab → **YouTube player** → **Open**, or the **Open YouTube player** key.
+- It shows the video large. Click YouTube's own controls (play, the seek bar, settings) as on the website, and paste a link in the field below it.
+- Esc goes back. The video keeps playing on the panel.
+
+**The panel**
+
+- 480×270 pixels by default. Press `G` (or run `/dyetracker youtube edit`) for edit mode:
+  - The video stays live: click play, drag the seek bar, or open YouTube's settings as usual.
+  - Drag the bar above the video to move the panel. The panel's name label sits on that bar.
+  - Scroll to scale it. It can't be made smaller than YouTube's smallest player (356×200 pixels).
+  - Click the panel and press **E** to hide it (press **E** again to bring it back). A hidden panel shows a placeholder in edit mode.
+- `/dyetracker youtube toggle` or the Settings tab's **YouTube widget** switch also shows or hides it.
+- F1 hides it along with the rest of the HUD.
+- It bounces with bounce mode, without the corner burst the other widgets make.
+
+**Pausing**
+
+- The video pauses whenever the panel isn't on screen: F1, the panel hidden, or leaving the world. It resumes when the panel comes back, unless you paused it yourself.
+- The inventory, chat and other screens don't pause it.
+- Turning YouTube off pauses it, and turning it back on doesn't resume it.
+- `/dyetracker youtube pause` plays or pauses while the panel is on screen. While it's hidden, it only pauses, so it never starts a video you can't see.
+
+**Seeking**
+
+- `/dyetracker youtube seek <±seconds>` moves the video back (negative) or forward, up to 3600 seconds either way. A paused video stays paused.
+- A seek does nothing before the video has started. After a video ends, seeking works only while the panel is on screen.
+
+**Keys**
+
+Four keys in **Controls → DyeTracker**, none bound until you set one:
+
+- **Open YouTube player**
+- **YouTube: play/pause** (the same as `/dyetracker youtube pause`)
+- **YouTube: back 10 s**
+- **YouTube: forward 10 s**
+
+They work in game, not while a screen is open. A press sends nothing to chat unless YouTube is off.
+
+**Volume**
+
+`/dyetracker youtube volume <0-100>` or the Settings tab's **YouTube volume** slider. Minecraft's master volume scales it, so master volume at 0 mutes the player.
+
+**After a restart**
+
+When you join a world, the last link comes back paused where you left it.
+
+**Settings tab**
+
+The **YouTube** section has:
+
+- **YouTube**: on or off, with where setup stands.
+- **YouTube link**: paste a link and press **Play**.
+- **YouTube volume**: the volume slider.
+- **YouTube player**: **Open** opens the player screen.
+- **YouTube widget**: show or hide the panel.
+- **Remove Chromium**: shown while Chromium is downloaded. **Remove** asks first.
+
+**Remove Chromium**
+
+- `/dyetracker youtube remove`, or Settings tab → **Remove Chromium** → **Remove** (it asks first). This turns YouTube off and deletes Chromium: `Chromium removed.`
+- If Chromium has started since you launched Minecraft, it can't be deleted while running. You'll see `Chromium will be removed the next time Minecraft starts.`
+- Turning YouTube on before that restart cancels the removal and keeps Chromium.
+
+**YouTube's rules**
+
+The player always shows while it plays. There's no audio-only or background mode, and no ad blocking.
+
 ## Building from Source
 
 > **Minecraft 26.x is in development on the `mc-26x` branch.** This page describes the shipping **1.21.x** line (Yarn mappings, JDK 21). The 26.x line targets Minecraft **26.1.2**, **26.2** and **26.3** (unobfuscated) and requires **JDK 25** with the no-remap `net.fabricmc.fabric-loom` plugin; its build tasks target `:26.1.2`, `:26.2` and `:26.3`. Full 26.x instructions will land with the first 26.x release.
@@ -358,6 +457,9 @@ If you edit the file by hand, override values must be quoted strings, like `"pan
 | Vincent's rotation (the dye ids on his Dyes screen, their boosts, and the SkyBlock year), linked accounts only | Knowing which dyes are boosted each SkyBlock year | DyeTracker API |
 | Your DyeTracker stats (read from the DyeTracker API the mod already uses), hunt dye, SkyBlock profile name, and a link to your DyeTracker profile page (which has your Minecraft UUID in it), only while [Discord Rich Presence](#discord-rich-presence) is on (off by default) | Shown on your Discord profile while enabled | The local Discord app (Discord shows it to people who can see your profile) |
 | **Spotify (your own app)**: your currently playing track (`user-read-currently-playing` only) | The [Spotify widget](#spotify-widget) | Spotify only: straight from Spotify to your game, nothing goes to DyeTracker's servers |
+| **Chromium download**, one time, only after you turn YouTube on and confirm | Running the [YouTube player](#youtube-player) | Downloaded from Maven Central (`repo.maven.apache.org`), or from GitHub (`github.com/jcefmaven/jcefmaven`) if that fails |
+| **YouTube**: the video or playlist you play, only while the YouTube player is on | Playing it in the [YouTube player](#youtube-player) | DyeTracker's player page (`https://dyetracker.xyz/embed/youtube.html`, with the video or playlist ID in its address), and YouTube, which sees what you watch as on its website |
+| **Chromium files**: Chromium and its browser profile, including YouTube's cookies if you sign in inside the player | Running the [YouTube player](#youtube-player) | Nowhere: stored on your computer in `config/mcef-modern/` (Chromium in `jcef/`, the profile in `cache/`) |
 
 Once you've linked your account, each time your dye progress is looked up (by the mod, the menu or the website), DyeTracker also saves the stat counters behind it on its server, at most once every 5 minutes and only when they changed. It uses them to show what you did this rotation (see [Dye widgets](#dye-widgets)), and keeps them to show your history in the in-game History tab and on your public history page on the website. This keeps happening after you unlink in the mod (see [Data storage](#data-storage)).
 
