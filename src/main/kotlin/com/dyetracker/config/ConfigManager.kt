@@ -232,6 +232,18 @@ object ConfigManager {
     fun youtubeRelayBase(): String = relayBase(config.youtubeRelayUrl)
 
     /**
+     * The raw link text last played successfully (PBI 83), blank when none.
+     */
+    fun youtubeLastLink(): String = config.youtubeLastLink
+
+    /**
+     * Persist the last link played, flushing to disk immediately via the standard [update] path.
+     */
+    fun setYoutubeLastLink(link: String) {
+        update { it.copy(youtubeLastLink = link) }
+    }
+
+    /**
      * The dye the Discord card shows as the hunt (PBI 77), blank for none. Read by the presence
      * worker each tick.
      */

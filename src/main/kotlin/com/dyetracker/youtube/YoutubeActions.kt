@@ -42,7 +42,7 @@ object YoutubeActions {
 
     private const val ON_LINE = "YouTube: on."
     private const val OFF_LINE = "YouTube: off."
-    private const val NOT_A_VIDEO_ID_LINE = "That isn't a video ID."
+    private const val PLAYING_LINE = "YouTube: playing."
 
     /** Pauses the relay page's player; a no-op on a page without the relay's API. */
     private const val PAUSE_JS = "window.dyetracker&&window.dyetracker.pause()"
@@ -91,21 +91,26 @@ object YoutubeActions {
     }
 
     /**
-     * Play the video [id] (a bare video ID) on the relay page, starting Chromium if this session
-     * hasn't yet; the load waits for Chromium to be ready.
+     * Play the YouTube link [text] (any form [YoutubeLink.parse] reads) on the relay page, starting
+     * Chromium if this session hasn't yet; the load waits for Chromium to be ready. Saves the
+     * trimmed text as the last link. Returns false, after sending why to [feedback], when YouTube
+     * is off or [text] isn't a link.
      */
-    fun playVideoId(id: String, feedback: (Component) -> Unit) {
+    fun playLink(text: String, feedback: (Component) -> Unit): Boolean {
         if (!ConfigManager.isYoutubeEnabled()) {
             feedback(Component.literal(YOUTUBE_OFF_LINE).withStyle(ChatFormatting.YELLOW))
-            return
+            return false
         }
-        if (!isVideoId(id)) {
-            feedback(Component.literal(NOT_A_VIDEO_ID_LINE).withStyle(ChatFormatting.RED))
-            return
+        val link = YoutubeLink.parse(text)
+        if (link == null) {
+            feedback(Component.literal(YoutubeConstants.INVALID_LINK_MESSAGE).withStyle(ChatFormatting.RED))
+            return false
         }
         YoutubeBrowser.startInitialization()
-        YoutubeBrowser.load(playUrl(ConfigManager.youtubeRelayBase(), id))
-        feedback(Component.literal("YouTube: playing $id.").withStyle(ChatFormatting.GREEN))
+        YoutubeBrowser.load(YoutubeLink.relayUrl(ConfigManager.youtubeRelayBase(), link, autoplay = true))
+        ConfigManager.setYoutubeLastLink(text.trim())
+        feedback(Component.literal(PLAYING_LINE).withStyle(ChatFormatting.GREEN))
+        return true
     }
 
     /**

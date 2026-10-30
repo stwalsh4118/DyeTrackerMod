@@ -145,6 +145,12 @@ data class ModConfig(
      * unchanged.
      */
     val youtubeRelayUrl: String = "",
+
+    /**
+     * The raw link text last played successfully (PBI 83), kept for restoring it at startup. Defaults
+     * to blank so existing config files load unchanged.
+     */
+    val youtubeLastLink: String = "",
 ) {
     companion object {
         const val DEFAULT_API_URL = "https://dye-tracker-api.seanwalsh4118-7a3.workers.dev"

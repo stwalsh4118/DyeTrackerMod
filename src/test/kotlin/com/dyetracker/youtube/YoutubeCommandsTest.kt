@@ -5,7 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The `/dyetracker youtube` subcommand list and its usage line (task 83-2). */
+/** The `/dyetracker youtube` subcommand list and its usage line (tasks 83-2, 83-3). */
 class YoutubeCommandsTest {
 
     @Test
@@ -22,6 +22,6 @@ class YoutubeCommandsTest {
 
     @Test
     fun `the usage line reads as specified`() {
-        assertEquals("/dyetracker youtube [on|off|play <id>]", DyeTrackerCommands.YOUTUBE_USAGE)
+        assertEquals("/dyetracker youtube [on|off|play <link>]", DyeTrackerCommands.YOUTUBE_USAGE)
     }
 }

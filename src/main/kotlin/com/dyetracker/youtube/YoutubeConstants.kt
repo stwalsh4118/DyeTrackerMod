@@ -8,8 +8,14 @@ object YoutubeConstants {
     /** The control screen's player is this fraction of the screen width. */
     const val SCREEN_WIDTH_FRACTION = 0.8f
 
-    /** The control screen's player is at most this fraction of the screen height. */
+    /** The control screen's player, gap and link field are at most this fraction of the screen height. */
     const val SCREEN_HEIGHT_FRACTION = 0.9f
+
+    /** The gap between the control screen's player and its link field, in GUI pixels. */
+    const val LINK_FIELD_GAP = 4
+
+    /** The control screen's link field height, in GUI pixels. */
+    const val LINK_FIELD_HEIGHT = 20
 
     /** The player's aspect ratio, width part. */
     const val ASPECT_W = 16
@@ -19,13 +25,12 @@ object YoutubeConstants {
 
     /** A bare YouTube video ID: 11 letters, digits, dashes or underscores. */
     val VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
+
+    /** The line when pasted text isn't a link [YoutubeLink.parse] can read. */
+    const val INVALID_LINK_MESSAGE =
+        "Not a YouTube link. Paste a video, playlist or live link, or an 11-character video ID."
 }
 
 /** The relay page to load: [override] when it isn't blank, else [YoutubeConstants.RELAY_URL]. */
 fun relayBase(override: String): String = override.ifBlank { YoutubeConstants.RELAY_URL }
 
-/** The relay page URL that plays [videoId] from [base] at once. */
-fun playUrl(base: String, videoId: String): String = "$base?v=$videoId&autoplay=1"
-
-/** True when [text] is a bare YouTube video ID. */
-fun isVideoId(text: String): Boolean = YoutubeConstants.VIDEO_ID_REGEX.matches(text)

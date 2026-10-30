@@ -70,7 +70,7 @@ object DyeTrackerCommands {
     internal val SPOTIFY_SUBCOMMANDS = listOf("help", "clientid", "login", "logout", "now", "toggle", "edit", "tint")
 
     /** The `/dyetracker youtube` usage (PBI 83), shown for a bare `play` and in the help. */
-    internal const val YOUTUBE_USAGE = "/dyetracker youtube [on|off|play <id>]"
+    internal const val YOUTUBE_USAGE = "/dyetracker youtube [on|off|play <link>]"
 
     /** The subcommands registered under `/dyetracker youtube`, in [YOUTUBE_USAGE] order. */
     internal val YOUTUBE_SUBCOMMANDS = listOf("on", "off", "play")
@@ -561,11 +561,11 @@ object DyeTrackerCommands {
                         .then(
                             ClientCommands.literal("play")
                                 .then(
-                                    ClientCommands.argument("videoId", StringArgumentType.word())
+                                    ClientCommands.argument("link", StringArgumentType.greedyString())
                                         .executes { context ->
                                             handleYoutubePlayCommand(
                                                 context.source,
-                                                StringArgumentType.getString(context, "videoId"),
+                                                StringArgumentType.getString(context, "link"),
                                             )
                                             1
                                         }
@@ -781,8 +781,8 @@ object DyeTrackerCommands {
         YoutubeActions.turnOff { source.sendFeedback(it) }
     }
 
-    private fun handleYoutubePlayCommand(source: FabricClientCommandSource, videoId: String) {
-        YoutubeActions.playVideoId(videoId) { source.sendFeedback(it) }
+    private fun handleYoutubePlayCommand(source: FabricClientCommandSource, link: String) {
+        YoutubeActions.playLink(link) { source.sendFeedback(it) }
     }
 
     private fun handleRotationToggleCommand(source: FabricClientCommandSource) {

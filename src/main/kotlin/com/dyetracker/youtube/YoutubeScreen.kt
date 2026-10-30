@@ -9,36 +9,50 @@ import com.dyetracker.ui.theme.UiTheme
 import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
+import net.minecraft.util.Util
 import kotlin.math.floor
+
+/** The GUI pixels under the player taken by the link field and the gap above it. */
+private const val LINK_FIELD_SPACE = YoutubeConstants.LINK_FIELD_GAP + YoutubeConstants.LINK_FIELD_HEIGHT
 
 /**
  * The control screen's player rect in GUI pixels for a [screenWidth] x [screenHeight] screen:
- * [YoutubeConstants.SCREEN_WIDTH_FRACTION] of the width (floored) at 16:9, shrunk to fit
- * [YoutubeConstants.SCREEN_HEIGHT_FRACTION] of the height when too tall, centered.
+ * [YoutubeConstants.SCREEN_WIDTH_FRACTION] of the width (floored) at 16:9, shrunk when too tall so
+ * the player, the gap and the link field below it fit [YoutubeConstants.SCREEN_HEIGHT_FRACTION] of
+ * the height. Centered horizontally; the player and field together are centered vertically.
  */
 internal fun youtubePlayerRect(screenWidth: Int, screenHeight: Int): Rect {
     var width = floor(screenWidth * YoutubeConstants.SCREEN_WIDTH_FRACTION).toInt()
     var height = width * YoutubeConstants.ASPECT_H / YoutubeConstants.ASPECT_W
-    val maxHeight = floor(screenHeight * YoutubeConstants.SCREEN_HEIGHT_FRACTION).toInt()
+    val maxHeight = (floor(screenHeight * YoutubeConstants.SCREEN_HEIGHT_FRACTION).toInt() - LINK_FIELD_SPACE)
+        .coerceAtLeast(0)
     if (height > maxHeight) {
         height = maxHeight
         width = height * YoutubeConstants.ASPECT_W / YoutubeConstants.ASPECT_H
     }
-    return Rect((screenWidth - width) / 2, (screenHeight - height) / 2, width, height)
+    val top = ((screenHeight - height - LINK_FIELD_SPACE) / 2).coerceAtLeast(0)
+    return Rect((screenWidth - width) / 2, top, width, height)
 }
+
+/** The link field's rect: [YoutubeConstants.LINK_FIELD_GAP] below [player], as wide as it. */
+internal fun youtubeLinkFieldRect(player: Rect): Rect =
+    Rect(player.x, player.bottom + YoutubeConstants.LINK_FIELD_GAP, player.width, YoutubeConstants.LINK_FIELD_HEIGHT)
 
 /** A GUI-pixel mouse coordinate [mouse] as a browser pixel from the player's [origin] at [guiScale]. */
 internal fun toBrowserPx(mouse: Double, origin: Int, guiScale: Int): Int = ((mouse - origin) * guiScale).toInt()
 
 /**
  * The YouTube control screen (PBI 83): the browser drawn centered over the vanilla background, with
- * mouse and keys forwarded to it so YouTube's own controls work. Esc goes back to [parent]; the
- * browser keeps playing (the screen never closes it). Nothing is drawn over the video.
+ * mouse and keys forwarded to it so YouTube's own controls work, and a link field below it that
+ * plays a pasted link on Enter. While the field is focused, keys and characters go to it instead of
+ * the browser; a click on the player takes its focus away. Esc goes back to [parent]; the browser
+ * keeps playing (the screen never closes it). Nothing is drawn over the video.
  */
 class YoutubeScreen(private val parent: Screen?) : Screen(Component.literal(TITLE)) {
 
@@ -48,9 +62,16 @@ class YoutubeScreen(private val parent: Screen?) : Screen(Component.literal(TITL
     /** True while a mouse press inside the player is held, so its release reaches the browser too. */
     private var pressInsidePlayer = false
 
+    /** The link field below the player, rebuilt by each [init]. */
+    private var linkField: EditBox? = null
+
+    /** Why the last link from the field didn't play, shown under it until [Status.untilMs]. */
+    private var status: Status? = null
+
     override fun init() {
         super.init()
         player = youtubePlayerRect(width, height)
+        addLinkField()
         val guiScale = guiScale()
         YoutubeBrowser.resize(player.width * guiScale, player.height * guiScale)
         YoutubeBrowser.setFocus(true)
@@ -67,6 +88,7 @@ class YoutubeScreen(private val parent: Screen?) : Screen(Component.literal(TITL
 
     override fun extractRenderState(context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
         super.extractRenderState(context, mouseX, mouseY, delta)
+        drawStatus(context)
         if (!YoutubeBrowser.isReady()) {
             UiDraw.drawText(
                 context,
@@ -87,6 +109,8 @@ class YoutubeScreen(private val parent: Screen?) : Screen(Component.literal(TITL
 
     override fun mouseClicked(click: MouseButtonEvent, doubled: Boolean): Boolean {
         if (!player.contains(click.x(), click.y())) return super.mouseClicked(click, doubled)
+        // Keys go back to the browser.
+        setFocused(null)
         pressInsidePlayer = true
         YoutubeBrowser.forwardMouseClicked(browserX(click.x()), browserY(click.y()), click, doubled)
         return true
@@ -114,20 +138,74 @@ class YoutubeScreen(private val parent: Screen?) : Screen(Component.literal(TITL
 
     override fun keyPressed(event: KeyEvent): Boolean {
         if (event.key() == InputConstants.KEY_ESCAPE) return super.keyPressed(event)
+        if (linkFieldFocused()) {
+            if (isEnter(event.key())) {
+                playFieldLink()
+                return true
+            }
+            return super.keyPressed(event)
+        }
         YoutubeBrowser.forwardKeyPressed(event)
         return true
     }
 
     override fun keyReleased(event: KeyEvent): Boolean {
-        if (event.key() == InputConstants.KEY_ESCAPE) return super.keyReleased(event)
+        if (event.key() == InputConstants.KEY_ESCAPE || linkFieldFocused()) return super.keyReleased(event)
         YoutubeBrowser.forwardKeyReleased(event)
         return true
     }
 
     override fun charTyped(event: CharacterEvent): Boolean {
+        if (linkFieldFocused()) return super.charTyped(event)
         YoutubeBrowser.forwardCharTyped(event)
         return true
     }
+
+    /** Adds the link field at [youtubeLinkFieldRect], keeping the text typed before a resize. */
+    private fun addLinkField() {
+        val rect = youtubeLinkFieldRect(player)
+        val field = EditBox(font, rect.x, rect.y, rect.width, rect.height, Component.literal(LINK_FIELD_LABEL))
+        field.setMaxLength(LINK_FIELD_MAX_LENGTH)
+        field.setHint(Component.literal(LINK_FIELD_HINT))
+        linkField?.let { field.value = it.value }
+        linkField = addRenderableWidget(field)
+    }
+
+    private fun linkFieldFocused(): Boolean = linkField?.isFocused == true
+
+    /** Plays the field's link: clears the field when it plays, else shows why under it. */
+    private fun playFieldLink() {
+        val field = linkField ?: return
+        var message: Component? = null
+        if (YoutubeActions.playLink(field.value) { message = it }) {
+            field.value = ""
+            status = null
+        } else {
+            status = message?.let { Status(it.string, Util.getMillis() + STATUS_MS) }
+        }
+    }
+
+    /** Draws [status] in red under the link field until it expires. */
+    private fun drawStatus(context: GuiGraphicsExtractor) {
+        val current = status ?: return
+        if (Util.getMillis() >= current.untilMs) {
+            status = null
+            return
+        }
+        val field = youtubeLinkFieldRect(player)
+        UiDraw.drawText(
+            context,
+            font,
+            current.text,
+            field.x,
+            field.bottom + YoutubeConstants.LINK_FIELD_GAP,
+            UiTheme.Colors.STATUS_ERROR,
+            availableWidth = field.width,
+            alignment = HorizontalAlignment.CENTER,
+        )
+    }
+
+    private fun isEnter(key: Int): Boolean = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER
 
     private fun guiScale(): Int = Minecraft.getInstance().window.guiScale
 
@@ -135,8 +213,15 @@ class YoutubeScreen(private val parent: Screen?) : Screen(Component.literal(TITL
 
     private fun browserY(mouseY: Double): Int = toBrowserPx(mouseY, player.y, guiScale())
 
+    /** A status [text] shown under the link field until [untilMs] ([Util.getMillis] time). */
+    private data class Status(val text: String, val untilMs: Long)
+
     private companion object {
         const val TITLE = "YouTube"
         const val NOT_READY_TEXT = "YouTube is not ready. Run /dyetracker youtube on."
+        const val LINK_FIELD_LABEL = "YouTube link"
+        const val LINK_FIELD_HINT = "Paste a YouTube link and press Enter"
+        const val LINK_FIELD_MAX_LENGTH = 512
+        const val STATUS_MS = 3_000L
     }
 }
