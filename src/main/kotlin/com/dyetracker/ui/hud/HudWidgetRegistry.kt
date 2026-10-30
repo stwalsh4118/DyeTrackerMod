@@ -1,10 +1,20 @@
 package com.dyetracker.ui.hud
 
 import com.dyetracker.ui.core.PlacementEditor
+import com.dyetracker.ui.core.Rect
 import com.dyetracker.ui.core.Widget
 import com.dyetracker.ui.core.WidgetPlacement
 import com.dyetracker.ui.edit.WidgetConfigPanel
+import net.minecraft.client.input.MouseButtonEvent
 import java.util.concurrent.CopyOnWriteArrayList
+
+/** A part of a widget that takes the mouse in the edit screen instead of being dragged (PBI 83). Coordinates are widget-local GUI px, before the placement scale. */
+interface InteractiveRegion {
+    fun area(): Rect
+    fun mouseMoved(localX: Double, localY: Double)
+    fun mouseClicked(localX: Double, localY: Double, click: MouseButtonEvent, doubled: Boolean)
+    fun mouseReleased(localX: Double, localY: Double, click: MouseButtonEvent)
+}
 
 /**
  * One HUD widget to draw this frame: its live [placement] (center/scale/visibility) and the
@@ -22,6 +32,10 @@ import java.util.concurrent.CopyOnWriteArrayList
  *
  * [cornerCelebration] false stops bounce mode's particle burst when this widget hits a corner; the
  * widget still bounces. The YouTube panel opts out (PBI 83), as nothing may draw over its video.
+ *
+ * [interactive] is the optional part of the widget that takes the mouse in the edit screen (clicks,
+ * moves, releases) instead of focusing and dragging it; the rest of the widget drags as usual. The
+ * YouTube panel sets it so its controls work in edit mode (PBI 83). The HUD host ignores it.
  */
 class HudWidgetEntry(
     val placement: WidgetPlacement,
@@ -29,6 +43,7 @@ class HudWidgetEntry(
     val editor: PlacementEditor? = null,
     val configPanel: WidgetConfigPanel? = null,
     val cornerCelebration: Boolean = true,
+    val interactive: InteractiveRegion? = null,
 ) {
     val id: String get() = placement.id
 }

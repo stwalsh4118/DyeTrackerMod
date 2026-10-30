@@ -3,11 +3,13 @@ package com.dyetracker.ui.edit
 import com.dyetracker.client.showScreen
 import com.dyetracker.ui.core.HorizontalAlignment
 import com.dyetracker.ui.core.PlacementEditor
+import com.dyetracker.ui.core.Rect
 import com.dyetracker.ui.core.RenderContext
 import com.dyetracker.ui.core.UiDraw
 import com.dyetracker.ui.hud.HudWidgetEntry
 import com.dyetracker.ui.hud.HudWidgetHost
 import com.dyetracker.ui.hud.HudWidgetRegistry
+import com.dyetracker.ui.hud.InteractiveRegion
 import com.dyetracker.ui.theme.UiTheme
 import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.client.Minecraft
@@ -25,6 +27,20 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
+/** Screen point ([mouseX], [mouseY]) in the own GUI pixels of a widget drawn at [rect] with placement [scale]. */
+internal fun toWidgetLocal(rect: Rect, scale: Float, mouseX: Double, mouseY: Double): Pair<Double, Double> =
+    (mouseX - rect.x) / scale to (mouseY - rect.y) / scale
+
+/**
+ * The widget-local point of screen point ([mouseX], [mouseY]) when it lands in [area] (inclusive
+ * edges) of a widget drawn at [rect] with placement [scale]; null when outside or [area] is empty.
+ */
+internal fun regionHit(rect: Rect, scale: Float, area: Rect, mouseX: Double, mouseY: Double): Pair<Double, Double>? {
+    if (area.width <= 0 || area.height <= 0) return null
+    val local = toWidgetLocal(rect, scale, mouseX, mouseY)
+    return local.takeIf { area.contains(it.first, it.second) }
+}
+
 /**
  * Widget-agnostic edit mode for HUD widgets. Renders every editable widget registered via
  * [HudWidgetRegistry] on a dimmed backdrop and lets the player focus one (click), drag to move,
@@ -39,6 +55,11 @@ import kotlin.math.pow
  * Positions are fractions of the scaled-window size so they survive resolution changes; drag
  * deltas are converted to fractional via the current screen size. Drag/scale use the transient
  * update path and flush once on release/close; visibility/delete persist immediately.
+ *
+ * An entry with an [InteractiveRegion] takes the mouse inside its area instead (PBI 83): a press
+ * there focuses the entry and goes to the region, as do the moves while it is held and its release,
+ * and the widget does not move. Hovering the area forwards moves too, plus one move outside it on the
+ * way out. The rest of the widget drags as usual; scroll and keys are unchanged.
  */
 class WidgetEditScreen : Screen(Component.literal(TITLE)) {
 
@@ -49,6 +70,12 @@ class WidgetEditScreen : Screen(Component.literal(TITLE)) {
 
     /** The currently-open per-feature action panel, or null in normal editing mode. */
     private var activeAction: EditScreenAction? = null
+
+    /** The region a mouse press went to, until its release. */
+    private var pressedRegion: PressedRegion? = null
+
+    /** The region the mouse is over, sent one move outside its area when the mouse leaves it. */
+    private var hoveredRegion: HoveredRegion? = null
 
     override fun init() {
         super.init()
@@ -106,6 +133,34 @@ class WidgetEditScreen : Screen(Component.literal(TITLE)) {
     private fun focusedEntry(): HudWidgetEntry? =
         focusedId?.let { id -> editableEntries().find { it.id == id } }
 
+    /** The top-most editable entry whose rect contains ([mx], [my]), with that rect. */
+    private fun topEntryAt(mx: Double, my: Double): Pair<HudWidgetEntry, Rect>? {
+        // Top-down z-order: later entries draw last (on top), so reverse to match what's seen.
+        val entries = editableEntries()
+        for (i in entries.indices.reversed()) {
+            val entry = entries[i]
+            // Hidden widgets stay clickable so they can be re-enabled.
+            val rect = HudWidgetHost.boundsOf(entry, width, height) ?: continue
+            if (rect.contains(mx, my)) return entry to rect
+        }
+        return null
+    }
+
+    /** The top-most entry at ([mx], [my]) when the point is inside its interactive area, with the local point. */
+    private fun regionAt(mx: Double, my: Double): HoveredRegion? {
+        val (entry, rect) = topEntryAt(mx, my) ?: return null
+        val region = entry.interactive ?: return null
+        val local = regionHit(rect, entry.placement.scale, region.area(), mx, my) ?: return null
+        return HoveredRegion(entry.id, region, local)
+    }
+
+    /** ([mx], [my]) in [entryId]'s widget-local pixels, or null when the entry is gone or has no size. */
+    private fun localPointOf(entryId: String, mx: Double, my: Double): Pair<Double, Double>? {
+        val entry = editableEntries().find { it.id == entryId } ?: return null
+        val rect = HudWidgetHost.boundsOf(entry, width, height) ?: return null
+        return toWidgetLocal(rect, entry.placement.scale, mx, my)
+    }
+
     override fun extractBackground(context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
         super.extractBackground(context, mouseX, mouseY, delta)
         // TODO(PBI-52): the UiDraw/HudWidgetHost draw calls below are no-ops on 26.1 until the real
@@ -161,25 +216,30 @@ class WidgetEditScreen : Screen(Component.literal(TITLE)) {
     override fun mouseClicked(click: MouseButtonEvent, doubled: Boolean): Boolean {
         if (super.mouseClicked(click, doubled)) return true
         if (activeAction != null) return false
+        if (pressRegion(click, doubled)) return true
         if (click.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
-        val mx = click.x()
-        val my = click.y()
-        // Top-down z-order: later entries draw last (on top), so reverse to match what's seen.
-        val entries = editableEntries()
-        for (i in entries.indices.reversed()) {
-            val entry = entries[i]
-            // Hidden widgets stay clickable so they can be re-enabled.
-            val rect = HudWidgetHost.boundsOf(entry, width, height) ?: continue
-            if (rect.contains(mx, my)) {
-                focusedId = entry.id
-                return true
-            }
-        }
-        focusedId = null
+        focusedId = topEntryAt(click.x(), click.y())?.first?.id
+        return true
+    }
+
+    /** Send [click] (any button) to the interactive region under it and focus its entry; false when there is none. */
+    private fun pressRegion(click: MouseButtonEvent, doubled: Boolean): Boolean {
+        val hit = regionAt(click.x(), click.y()) ?: return false
+        focusedId = hit.entryId
+        pressedRegion = PressedRegion(hit.entryId, hit.region, click, hit.local)
+        hit.region.mouseClicked(hit.local.first, hit.local.second, click, doubled)
         return true
     }
 
     override fun mouseDragged(click: MouseButtonEvent, deltaX: Double, deltaY: Double): Boolean {
+        val pressed = pressedRegion
+        if (pressed != null) {
+            // A move with the button held is a drag to the browser (e.g. scrubbing); the widget stays put.
+            val local = localPointOf(pressed.entryId, click.x(), click.y()) ?: return true
+            pressed.lastLocal = local
+            pressed.region.mouseMoved(local.first, local.second)
+            return true
+        }
         if (activeAction != null) return super.mouseDragged(click, deltaX, deltaY)
         if (click.button() != InputConstants.MOUSE_BUTTON_LEFT) return super.mouseDragged(click, deltaX, deltaY)
         val entry = focusedEntry() ?: return super.mouseDragged(click, deltaX, deltaY)
@@ -194,8 +254,35 @@ class WidgetEditScreen : Screen(Component.literal(TITLE)) {
     }
 
     override fun mouseReleased(click: MouseButtonEvent): Boolean {
+        pressedRegion?.let { pressed ->
+            // The release goes to the region wherever the mouse is, so the browser never sees a stuck button.
+            val local = localPointOf(pressed.entryId, click.x(), click.y()) ?: pressed.lastLocal
+            pressedRegion = null
+            pressed.region.mouseReleased(local.first, local.second, click)
+        }
         if (click.button() == InputConstants.MOUSE_BUTTON_LEFT) flushDirty()
         return super.mouseReleased(click)
+    }
+
+    override fun mouseMoved(mouseX: Double, mouseY: Double) {
+        // While a press is held, mouseDragged forwards the moves.
+        if (pressedRegion == null) hoverRegion(mouseX, mouseY)
+        super.mouseMoved(mouseX, mouseY)
+    }
+
+    /** Forward a move to the region under the mouse; on leaving one, send it one move outside its area. */
+    private fun hoverRegion(mx: Double, my: Double) {
+        val target = if (activeAction == null) regionAt(mx, my) else null
+        val previous = hoveredRegion
+        if (previous != null && previous.entryId != target?.entryId) {
+            hoveredRegion = null
+            val outside = localPointOf(previous.entryId, mx, my)
+            if (outside != null) previous.region.mouseMoved(outside.first, outside.second)
+        }
+        if (target != null) {
+            hoveredRegion = target
+            target.region.mouseMoved(target.local.first, target.local.second)
+        }
     }
 
     override fun mouseScrolled(mouseX: Double, mouseY: Double, horizontal: Double, vertical: Double): Boolean {
@@ -257,6 +344,17 @@ class WidgetEditScreen : Screen(Component.literal(TITLE)) {
 
     override fun isPauseScreen(): Boolean = false
 
+    override fun removed() {
+        // A press still held when the screen goes (e.g. Esc mid-drag) gets its release, so the
+        // region lets go of the mouse and anything it took for the press.
+        pressedRegion?.let { pressed ->
+            pressedRegion = null
+            pressed.region.mouseReleased(pressed.lastLocal.first, pressed.lastLocal.second, pressed.click)
+        }
+        hoveredRegion = null
+        super.removed()
+    }
+
     override fun onClose() {
         // Dismiss any active action so its worker thread does not outlive the screen, then
         // flush buffered drag/scale changes.
@@ -272,6 +370,17 @@ class WidgetEditScreen : Screen(Component.literal(TITLE)) {
     }
 
     private fun clamp(value: Float, lo: Float, hi: Float): Float = max(lo, min(hi, value))
+
+    /** An entry's [region] under the mouse at widget-local point [local]. */
+    private class HoveredRegion(val entryId: String, val region: InteractiveRegion, val local: Pair<Double, Double>)
+
+    /** A press [click] sent to [entryId]'s [region], with the last widget-local point it was forwarded at. */
+    private class PressedRegion(
+        val entryId: String,
+        val region: InteractiveRegion,
+        val click: MouseButtonEvent,
+        var lastLocal: Pair<Double, Double>,
+    )
 
     /**
      * Adapts a focused widget's [WidgetConfigPanel] (bound to [widgetId]) onto the existing modal
