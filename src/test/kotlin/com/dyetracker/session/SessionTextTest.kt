@@ -9,11 +9,15 @@ import kotlin.test.assertEquals
  * Unit coverage for the grind-session chat text (89-7): the duration (`1h 23m`, `45m`, `<1m`),
  * the stop/status summary (focus dyes, else the top 3 by chance; `no gain yet`; no rate without
  * `perHour`), the start and already-running lines, the replace command, and the `start` argument
- * parser.
+ * parser; and the HUD widget's lines (89-9): the local-clock timer, focus or top-3 dye lines with
+ * `·` parts, the capped live counter lines, and when the widget shows them or its edit placeholder.
  */
 class SessionTextTest {
 
     private val minuteMs = 60_000L
+
+    /** Every test session starts here; the HUD header runs from it to `nowMs`. */
+    private val startedAtMs = 1_000_000L
 
     private fun gain(
         dyeId: String,
@@ -27,12 +31,14 @@ class SessionTextTest {
         dyes: List<SessionDyeGain> = emptyList(),
         profileName: String? = "Apple",
         durationMs: Long = 83 * minuteMs,
+        status: String = "ended",
     ) = SessionDetail(
         id = 1,
         profileId = "p1",
         profileName = profileName,
         focusDyes = focusDyes,
-        status = "ended",
+        startedAt = startedAtMs,
+        status = status,
         durationMs = durationMs,
         dyes = dyes,
     )
@@ -150,6 +156,155 @@ class SessionTextTest {
         val lines = sessionSummaryLines(detail(profileName = null, durationMs = 0))
 
         assertEquals(listOf("Session <1m"), lines)
+    }
+
+    // --- sessionHudLines ------------------------------------------------------
+
+    private fun counter(label: String, gained: Long) = LiveCounter("rng.$label", label, gained)
+
+    @Test
+    fun `hud header runs on the local clock from the start`() {
+        val lines = sessionHudLines(detail(durationMs = 0), startedAtMs + 83 * minuteMs, emptyList())
+
+        assertEquals(listOf("Session 1h 23m"), lines)
+    }
+
+    @Test
+    fun `hud lists each focus dye with its work, rate and chance`() {
+        val lines = sessionHudLines(
+            detail(
+                focusDyes = listOf("bone", "carmine"),
+                dyes = listOf(
+                    gain("carmine", "40 runs", chance = 0.04, perHour = 29.0),
+                    gain("bone", "1,200 skeletons", chance = 0.0004, perHour = 2400.4),
+                    gain("livid", "3 completions", chance = 1.5, perHour = 2.0),
+                ),
+            ),
+            startedAtMs + 45 * minuteMs,
+            emptyList(),
+        )
+
+        assertEquals(
+            listOf(
+                "Session 45m",
+                "Bone: 1,200 skeletons · 2,400/h · +0.00040%",
+                "Carmine: 40 runs · 29/h · +0.04%",
+            ),
+            lines,
+        )
+    }
+
+    @Test
+    fun `hud leaves out the null parts of a focus dye`() {
+        val lines = sessionHudLines(
+            detail(
+                focusDyes = listOf("bone", "mocha"),
+                dyes = listOf(
+                    gain("bone", "1,200 skeletons", chance = 0.04),
+                    gain("mocha", "10 drops", perHour = 7.0),
+                ),
+            ),
+            startedAtMs,
+            emptyList(),
+        )
+
+        assertEquals(listOf("Session <1m", "Bone: 1,200 skeletons · +0.04%", "Mocha: 10 drops · 7/h"), lines)
+    }
+
+    @Test
+    fun `hud says no gain yet for a focus dye missing from the gains`() {
+        val lines = sessionHudLines(detail(focusDyes = listOf("bone")), startedAtMs, emptyList())
+
+        assertEquals(listOf("Session <1m", "Bone: no gain yet"), lines)
+    }
+
+    @Test
+    fun `hud without focus lists the top 3 dyes by chance`() {
+        val lines = sessionHudLines(
+            detail(
+                dyes = listOf(
+                    gain("bone", "1,200 skeletons", chance = 0.0004, perHour = 2400.0),
+                    gain("livid", "3 completions", chance = 1.5, perHour = 2.0),
+                    gain("mocha", "10 drops", chance = null, perHour = 7.0),
+                    gain("carmine", "40 runs", chance = 0.04, perHour = 29.0),
+                ),
+            ),
+            startedAtMs,
+            emptyList(),
+        )
+
+        assertEquals(
+            listOf(
+                "Session <1m",
+                "Livid: 3 completions · 2/h · +1.5%",
+                "Carmine: 40 runs · 29/h · +0.04%",
+                "Bone: 1,200 skeletons · 2,400/h · +0.00040%",
+            ),
+            lines,
+        )
+    }
+
+    @Test
+    fun `hud lists live counters after the dyes, at most four`() {
+        val lines = sessionHudLines(
+            detail(focusDyes = listOf("bone")),
+            startedAtMs,
+            listOf(counter("A", 5), counter("B", 4), counter("C", 3), counter("D", 2), counter("E", 1)),
+        )
+
+        assertEquals(
+            listOf("Session <1m", "Bone: no gain yet", "A +5", "B +4", "C +3", "D +2"),
+            lines,
+        )
+        assertEquals(SESSION_HUD_MAX_COUNTER_LINES, lines.size - 2)
+    }
+
+    @Test
+    fun `hud hides counters with no gain`() {
+        val lines = sessionHudLines(detail(), startedAtMs, listOf(counter("A", 0), counter("B", 2)))
+
+        assertEquals(listOf("Session <1m", "B +2"), lines)
+    }
+
+    // --- sessionWidgetLines --------------------------------------------------
+
+    private val running = detail(status = SESSION_STATUS_RUNNING, focusDyes = listOf("bone"))
+
+    @Test
+    fun `widget shows the hud lines while a session runs`() {
+        val lines = sessionWidgetLines(running, visible = true, editing = false, nowMs = startedAtMs) {
+            listOf(counter("A", 1))
+        }
+
+        assertEquals(listOf("Session <1m", "Bone: no gain yet", "A +1"), lines)
+    }
+
+    @Test
+    fun `widget shows nothing with no running session outside the edit screen`() {
+        assertEquals(emptyList(), sessionWidgetLines(null, visible = true, editing = false, nowMs = 0) { emptyList() })
+        assertEquals(
+            emptyList(),
+            sessionWidgetLines(detail(status = "ended"), visible = true, editing = false, nowMs = 0) { emptyList() },
+        )
+    }
+
+    @Test
+    fun `widget shows the placeholder in the edit screen with no running session`() {
+        val lines = sessionWidgetLines(null, visible = true, editing = true, nowMs = 0) { emptyList() }
+
+        assertEquals(listOf("Session 0m", "Focus dyes show here"), lines)
+    }
+
+    @Test
+    fun `a hidden widget shows nothing outside the edit screen`() {
+        assertEquals(emptyList(), sessionWidgetLines(running, visible = false, editing = false, nowMs = startedAtMs) { emptyList() })
+    }
+
+    @Test
+    fun `a hidden widget still shows in the edit screen so it can be shown again`() {
+        val lines = sessionWidgetLines(running, visible = false, editing = true, nowMs = startedAtMs) { emptyList() }
+
+        assertEquals(listOf("Session <1m", "Bone: no gain yet"), lines)
     }
 
     // --- start / running / replace -------------------------------------------
