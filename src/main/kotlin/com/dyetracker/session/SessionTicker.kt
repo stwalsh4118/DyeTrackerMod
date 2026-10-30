@@ -32,7 +32,7 @@ object SessionTicker {
 
     /**
      * Guards [disconnectAtMs] and the jobs: JOIN runs on the client thread, DISCONNECT can fire on
-     * the Netty event loop, and [onStarted] runs on [GrindSessions]' scope.
+     * the Netty event loop, and [onStarted] and [ensureTicking] run on [GrindSessions]' scope.
      */
     private val lock = Any()
 
@@ -59,6 +59,20 @@ object SessionTicker {
     /** A session just started: tick it every interval. */
     fun onStarted() {
         synchronized(lock) { startLoop(tickFirst = false) }
+    }
+
+    /**
+     * [GrindSessions.current] was set outside a start or resume (status, a refresh, a replace
+     * prompt): while connected with no loop running, a running session is ticked at once and then
+     * every interval ([shouldStartTicking]). A tick soon after the last one changes nothing in the
+     * API. Safe to call holding [GrindSessions]' flow lock; never take that lock under [lock].
+     */
+    fun ensureTicking() {
+        synchronized(lock) {
+            if (shouldStartTicking(connected, tickJob?.isActive == true, GrindSessions.current?.status)) {
+                startLoop(tickFirst = true)
+            }
+        }
     }
 
     /**

@@ -11,7 +11,8 @@ import kotlin.test.assertTrue
 /**
  * Unit coverage for the session ticker's rules (89-8): a rejoin counts as inside the disconnect
  * grace up to exactly 10 minutes, and a tick's result replaces the session on success, drops it
- * on a 404 / 409 and keeps it on any other error (a 500 or a network error).
+ * on a 404 / 409 and keeps it on any other error (a 500 or a network error); and a running session
+ * set outside a start or resume starts the tick loop only while connected with no loop running.
  */
 class SessionTimelineTest {
 
@@ -68,5 +69,29 @@ class SessionTimelineTest {
     @Test
     fun `afterTick keeps the session on a network error`() {
         assertEquals(current, afterTick(ApiResult.Error("Network error: timed out", 0), current))
+    }
+
+    // --- shouldStartTicking --------------------------------------------------
+
+    @Test
+    fun `shouldStartTicking starts a loop for a running session while connected with none running`() {
+        assertTrue(shouldStartTicking(connected = true, loopActive = false, status = SESSION_STATUS_RUNNING))
+    }
+
+    @Test
+    fun `shouldStartTicking leaves a running loop alone`() {
+        assertFalse(shouldStartTicking(connected = true, loopActive = true, status = SESSION_STATUS_RUNNING))
+    }
+
+    @Test
+    fun `shouldStartTicking starts nothing while disconnected`() {
+        assertFalse(shouldStartTicking(connected = false, loopActive = false, status = SESSION_STATUS_RUNNING))
+    }
+
+    @Test
+    fun `shouldStartTicking starts nothing for a session that does not run`() {
+        assertFalse(shouldStartTicking(connected = true, loopActive = false, status = SESSION_STATUS_FINALIZING))
+        assertFalse(shouldStartTicking(connected = true, loopActive = false, status = "ended"))
+        assertFalse(shouldStartTicking(connected = true, loopActive = false, status = null))
     }
 }

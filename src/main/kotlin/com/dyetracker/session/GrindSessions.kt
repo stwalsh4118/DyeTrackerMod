@@ -147,10 +147,16 @@ object GrindSessions {
         }
     }
 
-    /** A start found a running session: show how long it has run and a click to replace it. */
+    /**
+     * A start found a running session: show how long it has run and a click to replace it. The
+     * session is ticked if nothing ticks it yet ([SessionTicker.ensureTicking]).
+     */
     private fun promptReplace(focus: List<String>, feedback: (Component) -> Unit) {
         val running = when (val result = ApiClient.fetchCurrentSession()) {
-            is ApiClient.ApiResult.Success -> result.data.session.also { current = it }
+            is ApiClient.ApiResult.Success -> result.data.session.also {
+                current = it
+                SessionTicker.ensureTicking()
+            }
             is ApiClient.ApiResult.Error -> null
         }
         val command = sessionReplaceCommand(focus)
@@ -208,16 +214,23 @@ object GrindSessions {
             is ApiClient.ApiResult.Success -> {
                 val session = result.data.session
                 current = session
+                SessionTicker.ensureTicking()
                 if (session == null) post(feedback, gray(NO_SESSION_TEXT)) else postSummary(session, feedback)
             }
         }
     }
 
-    /** [current] as the API has it now; the same session at the same snapshot keeps its counters ([refreshedDetail]). */
+    /**
+     * [current] as the API has it now; the same session at the same snapshot keeps its counters
+     * ([refreshedDetail]). A running one is ticked if nothing ticks it yet ([SessionTicker.ensureTicking]).
+     */
     private fun refreshFlow() {
         when (val result = ApiClient.fetchCurrentSession()) {
             is ApiClient.ApiResult.Error -> DyeTrackerMod.warn("Session refresh failed: {}", result.message)
-            is ApiClient.ApiResult.Success -> current = refreshedDetail(current, result.data.session)
+            is ApiClient.ApiResult.Success -> {
+                current = refreshedDetail(current, result.data.session)
+                SessionTicker.ensureTicking()
+            }
         }
     }
 
