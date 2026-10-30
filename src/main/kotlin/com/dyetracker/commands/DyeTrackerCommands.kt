@@ -30,7 +30,6 @@ import com.dyetracker.ui.theme.DyeThemeColors
 import com.dyetracker.ui.theme.ThemePresets
 import com.dyetracker.ui.theme.selectedThemeKey
 import com.dyetracker.youtube.YoutubeActions
-import com.dyetracker.youtube.YoutubeBrowser
 import com.dyetracker.youtube.YoutubeConstants
 import com.dyetracker.youtube.YoutubeHudFeature
 import com.dyetracker.youtube.youtubeOffLine
@@ -848,17 +847,12 @@ object DyeTrackerCommands {
     }
 
     /**
-     * Bare `/dyetracker youtube` (PBI 83): when on, start Chromium if this session hasn't yet and
-     * open the control screen on the next tick (the chat screen closes itself after the command).
-     * The screen is the feedback.
+     * Bare `/dyetracker youtube` (PBI 83): when on, open the control screen on the next tick (the
+     * chat screen closes itself after the command), asking before any Chromium download. The
+     * screen is the feedback.
      */
     private fun handleYoutubeCommand(source: FabricClientCommandSource) {
-        if (!ConfigManager.isYoutubeEnabled()) {
-            source.sendFeedback(youtubeOffLine())
-            return
-        }
-        YoutubeBrowser.startInitialization()
-        YoutubeActions.requestOpenScreen()
+        YoutubeActions.openControlScreen { source.sendFeedback(it) }
     }
 
     /** `/dyetracker youtube on` (PBI 83): asks before downloading Chromium when it isn't installed. */

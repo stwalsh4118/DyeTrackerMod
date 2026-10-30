@@ -62,6 +62,14 @@ object YoutubeSetupState {
     }
 
     /**
+     * True when Chromium can be used without a download: it is [installed], or its start-up has
+     * already begun this session ([initializationStarted]). When false, starting it would download
+     * Chromium, which only the confirm dialog may do.
+     */
+    fun chromiumAvailable(installed: Boolean, initializationStarted: Boolean): Boolean =
+        installed || initializationStarted
+
+    /**
      * True when `remove` can delete Chromium now: only before it has started this session
      * ([initializationStarted] false), as a running Chromium holds its files open.
      */

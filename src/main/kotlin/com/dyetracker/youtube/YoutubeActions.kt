@@ -76,8 +76,11 @@ object YoutubeActions {
 
     private val confirmRequest = MenuOpenRequest()
 
-    /** Where the answer to the download dialog goes, from the [requestTurnOn] that asked for it. */
+    /** Where the answer to the download dialog goes, from the action that asked for it. */
     private var confirmFeedback: ((Component) -> Unit)? = null
+
+    /** What the action that asked for the download dialog does after "yes" turns YouTube on. */
+    private var confirmOnYes: (() -> Unit)? = null
 
     /** Where the ready line goes, while a start-up begun by [turnOn] is reported; else null. */
     private var progressFeedback: ((Component) -> Unit)? = null
@@ -107,12 +110,27 @@ object YoutubeActions {
      * [YoutubeConstants.FAILED_MESSAGE].
      */
     fun requestTurnOn(feedback: (Component) -> Unit) {
-        if (YoutubeBrowser.chromiumInstalled() || YoutubeBrowser.initializationStarted()) {
+        if (YoutubeBrowser.chromiumAvailable()) {
             turnOn(feedback)
             return
         }
-        confirmFeedback = feedback
-        confirmRequest.request()
+        askToDownload(feedback, onYes = null)
+    }
+
+    /**
+     * Bare `/dyetracker youtube`: when YouTube is on, start Chromium if this session hasn't yet and
+     * open the control screen on the next tick. When Chromium would have to be downloaded, the
+     * download dialog asks first, and "yes" opens the control screen. Sends the off line to
+     * [feedback] when YouTube is off.
+     */
+    fun openControlScreen(feedback: (Component) -> Unit) {
+        if (!requireEnabled(feedback)) return
+        if (!YoutubeBrowser.chromiumAvailable()) {
+            askToDownload(feedback, onYes = ::requestOpenScreen)
+            return
+        }
+        YoutubeBrowser.startInitialization()
+        requestOpenScreen()
     }
 
     /**
@@ -125,6 +143,8 @@ object YoutubeActions {
             feedback(failedLine())
             return
         }
+        // Turning on again keeps Chromium: a `remove` waiting for the next start is cancelled.
+        cancelPendingRemoval()
         ConfigManager.setYoutubeEnabled(true)
         YoutubeBrowser.startInitialization()
         feedback(Component.literal(ON_LINE).withStyle(ChatFormatting.GREEN))
@@ -156,7 +176,7 @@ object YoutubeActions {
         disable()
         val removed = YoutubeSetupState.removeNow(YoutubeBrowser.initializationStarted()) && deleteChromium()
         if (removed) {
-            if (ConfigManager.isYoutubeRemovePending()) ConfigManager.setYoutubeRemovePending(false)
+            cancelPendingRemoval()
             feedback(Component.literal(YoutubeConstants.REMOVED_NOW).withStyle(ChatFormatting.GREEN))
         } else {
             ConfigManager.setYoutubeRemovePending(true)
@@ -178,7 +198,8 @@ object YoutubeActions {
      * Play the YouTube link [text] (any form [YoutubeLink.parse] reads) on the relay page, starting
      * Chromium if this session hasn't yet; the load waits for Chromium to be ready. Saves the
      * trimmed text as the last link. Returns false, after sending why to [feedback], when YouTube
-     * is off or [text] isn't a link.
+     * is off or [text] isn't a link. When Chromium would have to be downloaded it returns false
+     * and the download dialog asks first; "yes" then plays the link once Chromium is ready.
      */
     fun playLink(text: String, feedback: (Component) -> Unit): Boolean {
         if (!requireEnabled(feedback)) return false
@@ -187,11 +208,20 @@ object YoutubeActions {
             feedback(Component.literal(YoutubeConstants.INVALID_LINK_MESSAGE).withStyle(ChatFormatting.RED))
             return false
         }
+        if (!YoutubeBrowser.chromiumAvailable()) {
+            askToDownload(feedback) { startLink(link, text, feedback) }
+            return false
+        }
         YoutubeBrowser.startInitialization()
+        startLink(link, text, feedback)
+        return true
+    }
+
+    /** Load [link] to play, save its raw [text] as the last link and tell [feedback]. */
+    private fun startLink(link: YoutubeLink, text: String, feedback: (Component) -> Unit) {
         loadLink(link, autoplay = true)
         ConfigManager.setYoutubeLastLink(text.trim())
         feedback(Component.literal(PLAYING_LINE).withStyle(ChatFormatting.GREEN))
-        return true
     }
 
     /**
@@ -286,6 +316,21 @@ object YoutubeActions {
         YoutubePlaybackTicker.resetShown()
     }
 
+    /**
+     * Open the download dialog on the next client tick, as a command can't open a screen itself.
+     * "Yes" turns YouTube on, starting the download, then runs [onYes].
+     */
+    private fun askToDownload(feedback: (Component) -> Unit, onYes: (() -> Unit)?) {
+        confirmFeedback = feedback
+        confirmOnYes = onYes
+        confirmRequest.request()
+    }
+
+    /** Clear a `remove` waiting for the next start, when there is one. */
+    private fun cancelPendingRemoval() {
+        if (ConfigManager.isYoutubeRemovePending()) ConfigManager.setYoutubeRemovePending(false)
+    }
+
     /** Delete MCEF's folder; false, with a warning in the log, when that fails. */
     private fun deleteChromium(): Boolean {
         val dir = YoutubeBrowser.mcefDir()
@@ -315,9 +360,12 @@ object YoutubeActions {
     /** The download dialog's answer: [yes] turns YouTube on and starts the download; no keeps it off. */
     private fun onConfirmAnswer(client: Minecraft, previous: Screen?, yes: Boolean) {
         val feedback = confirmFeedback ?: ::sendToPlayer
+        val onYes = confirmOnYes
         confirmFeedback = null
+        confirmOnYes = null
         if (yes) {
             turnOn(feedback)
+            if (ConfigManager.isYoutubeEnabled()) onYes?.invoke()
         } else {
             ConfigManager.setYoutubeEnabled(false)
             feedback(Component.literal(YOUTUBE_STAYS_OFF_LINE).withStyle(ChatFormatting.YELLOW))

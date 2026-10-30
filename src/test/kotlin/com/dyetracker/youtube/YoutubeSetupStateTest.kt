@@ -61,6 +61,14 @@ class YoutubeSetupStateTest {
     }
 
     @Test
+    fun `Chromium can be used without a download only when installed or already starting`() {
+        assertFalse(YoutubeSetupState.chromiumAvailable(installed = false, initializationStarted = false))
+        assertTrue(YoutubeSetupState.chromiumAvailable(installed = true, initializationStarted = false))
+        assertTrue(YoutubeSetupState.chromiumAvailable(installed = false, initializationStarted = true))
+        assertTrue(YoutubeSetupState.chromiumAvailable(installed = true, initializationStarted = true))
+    }
+
+    @Test
     fun `the opt-in strings read as specified`() {
         assertEquals("~160 MB", YoutubeConstants.DOWNLOAD_SIZE_LABEL)
         assertEquals("mcef-modern", YoutubeConstants.MCEF_DIR_NAME)

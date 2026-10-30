@@ -90,6 +90,12 @@ object YoutubeBrowser {
     fun chromiumInstalled(): Boolean = chromiumInstalledIn(mcefDir())
 
     /**
+     * True when [startInitialization] won't download Chromium ([YoutubeSetupState.chromiumAvailable]).
+     * Every start but the confirm dialog's "yes" checks this first.
+     */
+    fun chromiumAvailable(): Boolean = YoutubeSetupState.chromiumAvailable(chromiumInstalled(), initializationStarted())
+
+    /**
      * Where Chromium's setup stands now ([YoutubeSetupState.view]). A start-up whose future failed
      * counts as failed at once, before [failed] is set on the client thread.
      */

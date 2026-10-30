@@ -97,7 +97,7 @@ object YoutubePlaybackTicker {
      */
     private fun onJoin() {
         if (!ConfigManager.isYoutubeEnabled()) return
-        if (!YoutubeBrowser.chromiumInstalled() && !YoutubeBrowser.initializationStarted()) return
+        if (!YoutubeBrowser.chromiumAvailable()) return
         YoutubeBrowser.startInitialization()
         if (!restoreTried) restorePending = true
     }
