@@ -13,6 +13,7 @@ import com.dyetracker.ui.theme.clampHudAlpha
 import com.dyetracker.ui.theme.resetCustom
 import com.dyetracker.ui.theme.startCustomEdit
 import com.dyetracker.ui.theme.validOverrides
+import com.dyetracker.youtube.YoutubeConstants
 import com.dyetracker.youtube.YoutubeWidgetConfig
 import com.dyetracker.youtube.relayBase
 import kotlinx.serialization.encodeToString
@@ -255,6 +256,20 @@ object ConfigManager {
      */
     fun setYoutubeLastLink(link: String) {
         update { it.copy(youtubeLastLink = link) }
+    }
+
+    /**
+     * The YouTube player's own volume, 0–100 (PBI 83), before the master volume scales it.
+     */
+    fun youtubeVolume(): Int = config.youtubeVolume
+
+    /**
+     * Persist the YouTube player's volume, clamped to 0–100, flushing to disk immediately via the
+     * standard [update] path.
+     */
+    fun setYoutubeVolume(percent: Int) {
+        val clamped = percent.coerceIn(YoutubeConstants.VOLUME_MIN, YoutubeConstants.VOLUME_MAX)
+        update { it.copy(youtubeVolume = clamped) }
     }
 
     /**

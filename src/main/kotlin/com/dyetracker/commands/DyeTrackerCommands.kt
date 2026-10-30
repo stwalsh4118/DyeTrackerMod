@@ -29,11 +29,13 @@ import com.dyetracker.ui.texture.ImageTextureManager
 import com.dyetracker.ui.theme.DyeThemeColors
 import com.dyetracker.ui.theme.ThemePresets
 import com.dyetracker.ui.theme.selectedThemeKey
-import com.dyetracker.youtube.YOUTUBE_OFF_LINE
 import com.dyetracker.youtube.YoutubeActions
 import com.dyetracker.youtube.YoutubeBrowser
+import com.dyetracker.youtube.YoutubeConstants
 import com.dyetracker.youtube.YoutubeHudFeature
+import com.dyetracker.youtube.youtubeOffLine
 import com.mojang.brigadier.CommandDispatcher
+import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,11 +72,14 @@ object DyeTrackerCommands {
     /** The subcommands registered under `/dyetracker spotify`, in [SPOTIFY_USAGE] order. */
     internal val SPOTIFY_SUBCOMMANDS = listOf("help", "clientid", "login", "logout", "now", "toggle", "edit", "tint")
 
-    /** The `/dyetracker youtube` usage (PBI 83), shown for a bare `play` and in the help. */
-    internal const val YOUTUBE_USAGE = "/dyetracker youtube [on|off|play <link>|toggle|edit]"
+    /** The `/dyetracker youtube` usage (PBI 83), shown for a bare `play` or `volume` and in the help. */
+    internal const val YOUTUBE_USAGE = "/dyetracker youtube [on|off|play <link>|pause|stop|volume <0-100>|toggle|edit]"
 
     /** The subcommands registered under `/dyetracker youtube`, in [YOUTUBE_USAGE] order. */
-    internal val YOUTUBE_SUBCOMMANDS = listOf("on", "off", "play", "toggle", "edit")
+    internal val YOUTUBE_SUBCOMMANDS = listOf("on", "off", "play", "pause", "stop", "volume", "toggle", "edit")
+
+    /** The argument of `/dyetracker youtube volume`. */
+    private const val YOUTUBE_VOLUME_ARG = "percent"
 
     private val gifCommandScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -577,6 +582,40 @@ object DyeTrackerCommands {
                                 }
                         )
                         .then(
+                            ClientCommands.literal("pause")
+                                .executes { context ->
+                                    handleYoutubePauseCommand(context.source)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("stop")
+                                .executes { context ->
+                                    handleYoutubeStopCommand(context.source)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("volume")
+                                .then(
+                                    ClientCommands.argument(
+                                        YOUTUBE_VOLUME_ARG,
+                                        IntegerArgumentType.integer(YoutubeConstants.VOLUME_MIN, YoutubeConstants.VOLUME_MAX),
+                                    )
+                                        .executes { context ->
+                                            handleYoutubeVolumeCommand(
+                                                context.source,
+                                                IntegerArgumentType.getInteger(context, YOUTUBE_VOLUME_ARG),
+                                            )
+                                            1
+                                        }
+                                )
+                                .executes { context ->
+                                    sendYoutubeUsage(context.source)
+                                    1
+                                }
+                        )
+                        .then(
                             ClientCommands.literal("toggle")
                                 .executes { context ->
                                     handleYoutubeToggleCommand(context.source)
@@ -781,7 +820,7 @@ object DyeTrackerCommands {
      */
     private fun handleYoutubeCommand(source: FabricClientCommandSource) {
         if (!ConfigManager.isYoutubeEnabled()) {
-            source.sendFeedback(Component.literal(YOUTUBE_OFF_LINE).withStyle(ChatFormatting.YELLOW))
+            source.sendFeedback(youtubeOffLine())
             return
         }
         YoutubeBrowser.startInitialization()
@@ -800,6 +839,18 @@ object DyeTrackerCommands {
         YoutubeActions.playLink(link) { source.sendFeedback(it) }
     }
 
+    private fun handleYoutubePauseCommand(source: FabricClientCommandSource) {
+        YoutubeActions.togglePause { source.sendFeedback(it) }
+    }
+
+    private fun handleYoutubeStopCommand(source: FabricClientCommandSource) {
+        YoutubeActions.stop { source.sendFeedback(it) }
+    }
+
+    private fun handleYoutubeVolumeCommand(source: FabricClientCommandSource, percent: Int) {
+        YoutubeActions.setVolume(percent) { source.sendFeedback(it) }
+    }
+
     private fun handleYoutubeToggleCommand(source: FabricClientCommandSource) {
         YoutubeActions.toggleWidget { source.sendFeedback(it) }
     }
@@ -810,7 +861,7 @@ object DyeTrackerCommands {
      */
     private fun handleYoutubeEditCommand(source: FabricClientCommandSource) {
         if (!ConfigManager.isYoutubeEnabled()) {
-            source.sendFeedback(Component.literal(YOUTUBE_OFF_LINE).withStyle(ChatFormatting.YELLOW))
+            source.sendFeedback(youtubeOffLine())
             return
         }
         YoutubeHudFeature.requestEditScreen()

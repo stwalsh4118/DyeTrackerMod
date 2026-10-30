@@ -19,12 +19,16 @@ import java.util.concurrent.CopyOnWriteArrayList
  * widget can open this panel via the edit screen's configure key. Widgets without one ignore the
  * key. The HUD host ignores it; only the edit screen uses it. Reachable only on entries that are
  * also focusable (i.e. supply an [editor]) — the edit screen only focuses editable entries.
+ *
+ * [cornerCelebration] false stops bounce mode's particle burst when this widget hits a corner; the
+ * widget still bounces. The YouTube panel opts out (PBI 83), as nothing may draw over its video.
  */
 class HudWidgetEntry(
     val placement: WidgetPlacement,
     val widget: Widget,
     val editor: PlacementEditor? = null,
     val configPanel: WidgetConfigPanel? = null,
+    val cornerCelebration: Boolean = true,
 ) {
     val id: String get() = placement.id
 }

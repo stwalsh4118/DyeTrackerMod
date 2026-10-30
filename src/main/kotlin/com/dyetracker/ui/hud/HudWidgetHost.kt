@@ -20,6 +20,16 @@ import net.minecraft.util.Util
 import kotlin.math.roundToInt
 
 /**
+ * The corner [hits] that get a celebration burst: all but those of [entries] with
+ * [HudWidgetEntry.cornerCelebration] false (PBI 83). A hit with no matching entry still bursts.
+ */
+internal fun celebratedHits(hits: List<CornerHit>, entries: List<HudWidgetEntry>): List<CornerHit> {
+    if (hits.isEmpty()) return hits
+    val quiet = entries.filterNot { it.cornerCelebration }.mapTo(HashSet()) { it.id }
+    return if (quiet.isEmpty()) hits else hits.filterNot { it.id in quiet }
+}
+
+/**
  * Single HUD host for the UI toolkit. Registers one Fabric HUD element (before vanilla chat)
  * and, each frame, draws every visible widget contributed to [HudWidgetRegistry] — applying
  * F1 hud-hide, a shared wall-clock animation timer that freezes while the game is paused, and
@@ -144,8 +154,8 @@ object HudWidgetHost {
         }
 
         // Spawn a celebration for each corner hit this frame, then advance + draw the bursts on top
-        // of the widgets (PBI 38, task 38-4).
-        spawnCornerCelebrations(frame.cornerHits)
+        // of the widgets (PBI 38, task 38-4). Widgets that opted out get no burst (PBI 83).
+        spawnCornerCelebrations(celebratedHits(frame.cornerHits, drawable))
         CornerCelebration.drawAndAdvance(ctx)
     }
 

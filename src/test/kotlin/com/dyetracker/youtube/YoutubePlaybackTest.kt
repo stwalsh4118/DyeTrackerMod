@@ -1,0 +1,132 @@
+package com.dyetracker.youtube
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The pause rules and volume of task 83-5: when the panel counts as shown, the effective volume,
+ * the show/hide edge tracker, the link restored on join, and which script `pause` sends.
+ */
+class YoutubePlaybackTest {
+
+    private fun shown(
+        enabled: Boolean = true,
+        inWorld: Boolean = true,
+        hudHidden: Boolean = false,
+        widgetVisible: Boolean = true,
+        controlScreenOpen: Boolean = false,
+    ) = YoutubePlayback.panelShown(enabled, inWorld, hudHidden, widgetVisible, controlScreenOpen)
+
+    @Test
+    fun `the panel is shown when on, in a world, with the HUD and widget visible`() {
+        assertTrue(shown())
+    }
+
+    @Test
+    fun `F1 hides the panel`() {
+        assertFalse(shown(hudHidden = true))
+    }
+
+    @Test
+    fun `a widget toggled off is not shown`() {
+        assertFalse(shown(widgetVisible = false))
+    }
+
+    @Test
+    fun `out of a world the panel is not shown`() {
+        assertFalse(shown(inWorld = false))
+    }
+
+    @Test
+    fun `with YouTube off the panel is not shown`() {
+        assertFalse(shown(enabled = false))
+    }
+
+    @Test
+    fun `the control screen counts as shown even with the HUD hidden`() {
+        assertTrue(shown(hudHidden = true, controlScreenOpen = true))
+    }
+
+    @Test
+    fun `the control screen counts as shown even with the widget toggled off`() {
+        assertTrue(shown(widgetVisible = false, controlScreenOpen = true))
+    }
+
+    @Test
+    fun `the control screen does not count out of a world or with YouTube off`() {
+        assertFalse(shown(inWorld = false, controlScreenOpen = true))
+        assertFalse(shown(enabled = false, controlScreenOpen = true))
+    }
+
+    @Test
+    fun `the effective volume is the player's volume scaled by the master volume`() {
+        assertEquals(50, YoutubePlayback.effectiveVolume(50, 1f))
+        assertEquals(25, YoutubePlayback.effectiveVolume(50, 0.5f))
+        assertEquals(0, YoutubePlayback.effectiveVolume(100, 0f))
+    }
+
+    @Test
+    fun `the effective volume clamps the player's volume to 0-100`() {
+        assertEquals(100, YoutubePlayback.effectiveVolume(150, 1f))
+        assertEquals(0, YoutubePlayback.effectiveVolume(-5, 1f))
+    }
+
+    @Test
+    fun `the effective volume clamps the master volume to 0-1`() {
+        assertEquals(50, YoutubePlayback.effectiveVolume(50, 2f))
+        assertEquals(0, YoutubePlayback.effectiveVolume(50, -1f))
+    }
+
+    @Test
+    fun `the effective volume rounds half up`() {
+        assertEquals(17, YoutubePlayback.effectiveVolume(33, 0.5f))
+    }
+
+    @Test
+    fun `the tracker starts not shown and reports only edges`() {
+        val tracker = ShowHideTracker()
+        assertNull(tracker.update(false), "a fresh tracker is already not shown")
+        assertEquals(ShowEdge.SHOW, tracker.update(true))
+        assertNull(tracker.update(true), "no edge while it stays shown")
+        assertEquals(ShowEdge.HIDE, tracker.update(false))
+        assertNull(tracker.update(false), "no edge while it stays hidden")
+    }
+
+    @Test
+    fun `a reset tracker is not shown, so the next show is a SHOW edge and no HIDE is sent`() {
+        val tracker = ShowHideTracker()
+        tracker.update(true)
+        tracker.reset()
+        assertNull(tracker.update(false), "a reset counts as already hidden")
+        assertEquals(ShowEdge.SHOW, tracker.update(true))
+    }
+
+    @Test
+    fun `the last link is restored when on, nothing was loaded and it parses`() {
+        assertEquals(
+            YoutubeLink.Video(VIDEO_ID),
+            restoreLink(enabled = true, loadIssued = false, lastLink = " $VIDEO_ID "),
+        )
+    }
+
+    @Test
+    fun `nothing is restored when off, after a load, or with no readable last link`() {
+        assertNull(restoreLink(enabled = false, loadIssued = false, lastLink = VIDEO_ID))
+        assertNull(restoreLink(enabled = true, loadIssued = true, lastLink = VIDEO_ID))
+        assertNull(restoreLink(enabled = true, loadIssued = false, lastLink = ""))
+        assertNull(restoreLink(enabled = true, loadIssued = false, lastLink = "not a link"))
+    }
+
+    @Test
+    fun `pause toggles a shown player and only pauses a hidden one`() {
+        assertEquals("window.dyetracker&&window.dyetracker.toggle()", pauseCommandJs(shown = true))
+        assertEquals("window.dyetracker&&window.dyetracker.pause()", pauseCommandJs(shown = false))
+    }
+
+    private companion object {
+        const val VIDEO_ID = "dQw4w9WgXcQ"
+    }
+}

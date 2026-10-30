@@ -24,6 +24,7 @@ import com.dyetracker.ui.texture.ImageTextureManager
 import com.dyetracker.youtube.YoutubeActions
 import com.dyetracker.youtube.YoutubeBrowser
 import com.dyetracker.youtube.YoutubeHudFeature
+import com.dyetracker.youtube.YoutubePlaybackTicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,8 +71,10 @@ class DyeTrackerModClient : ClientModInitializer {
         SkyBlockTracker.register()
         DiscordPresence.start()
         SpotifyPoller.start()
-        // Tick listeners only: MCEF is first touched when the player turns YouTube on (PBI 83).
+        // Tick and join listeners only: MCEF is first touched when the player turns YouTube on, or
+        // joins a world with it on (PBI 83).
         YoutubeActions.register()
+        YoutubePlaybackTicker.register()
 
         // Resume DVD-bounce mode in its persisted state before the first frame (PBI 38). Config is
         // already loaded by the common init; drift positions are seeded lazily on the first render.

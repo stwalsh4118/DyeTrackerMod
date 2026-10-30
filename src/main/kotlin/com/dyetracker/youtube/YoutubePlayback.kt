@@ -1,0 +1,51 @@
+package com.dyetracker.youtube
+
+/** The pause rules and volume of the YouTube player (PBI 83), with no Minecraft state. */
+object YoutubePlayback {
+
+    private const val MASTER_MIN = 0f
+    private const val MASTER_MAX = 1f
+
+    /**
+     * Whether the player is on screen: YouTube is [enabled], the player is [inWorld], and either the
+     * control screen is open ([controlScreenOpen]) or the HUD panel is drawn (not [hudHidden] by F1,
+     * and [widgetVisible]). The HUD edit screen counts as drawn: the live video stays visible there.
+     */
+    fun panelShown(
+        enabled: Boolean,
+        inWorld: Boolean,
+        hudHidden: Boolean,
+        widgetVisible: Boolean,
+        controlScreenOpen: Boolean,
+    ): Boolean = enabled && inWorld && (controlScreenOpen || (!hudHidden && widgetVisible))
+
+    /**
+     * The volume to give the player: [volumePercent] (clamped to 0–100) scaled by Minecraft's
+     * [master] volume (clamped to 0–1), rounded half up.
+     */
+    fun effectiveVolume(volumePercent: Int, master: Float): Int {
+        val percent = volumePercent.coerceIn(YoutubeConstants.VOLUME_MIN, YoutubeConstants.VOLUME_MAX)
+        return Math.round(percent * master.coerceIn(MASTER_MIN, MASTER_MAX))
+    }
+}
+
+/** A change in whether the player is on screen. */
+enum class ShowEdge { SHOW, HIDE }
+
+/** Turns the per-tick "is the player on screen" answer into [ShowEdge]s. Starts not shown. */
+class ShowHideTracker {
+
+    private var shown = false
+
+    /** [ShowEdge.SHOW] when [shown] turns true, [ShowEdge.HIDE] when it turns false, else null. */
+    fun update(shown: Boolean): ShowEdge? {
+        if (shown == this.shown) return null
+        this.shown = shown
+        return if (shown) ShowEdge.SHOW else ShowEdge.HIDE
+    }
+
+    /** Count as not shown again, without an edge. */
+    fun reset() {
+        shown = false
+    }
+}

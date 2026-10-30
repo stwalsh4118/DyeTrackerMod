@@ -12,7 +12,8 @@ import kotlin.test.assertTrue
 
 /**
  * Pure-JVM tests for the PBI 83 `youtubeEnabled` flag, `youtubeRelayUrl` override,
- * `youtubeLastLink` and `youtubeWidget` placement: they default to off, blank and null, config files
+ * `youtubeLastLink`, `youtubeVolume` and `youtubeWidget` placement: they default to off, blank, 50
+ * and null, config files
  * that predate them load that way,
  * and they round-trip through JSON so the choice survives a restart. Mirrors [ConfigManager]'s JSON settings; no Minecraft runtime.
  */
@@ -30,6 +31,7 @@ class ModConfigYoutubeTest {
         assertFalse(config.youtubeEnabled, "YouTube is off by default")
         assertEquals("", config.youtubeRelayUrl, "no relay override by default")
         assertEquals("", config.youtubeLastLink, "no last link by default")
+        assertEquals(50, config.youtubeVolume, "volume is 50 by default")
         assertNull(config.youtubeWidget, "no panel placement until the feature seeds one")
     }
 
@@ -40,6 +42,7 @@ class ModConfigYoutubeTest {
         assertFalse(config.youtubeEnabled, "missing flag defaults to off, leaving existing configs unchanged")
         assertEquals("", config.youtubeRelayUrl, "missing override defaults to blank")
         assertEquals("", config.youtubeLastLink, "missing last link defaults to blank")
+        assertEquals(50, config.youtubeVolume, "missing volume defaults to 50")
         assertNull(config.youtubeWidget, "missing placement defaults to null")
     }
 
@@ -50,16 +53,19 @@ class ModConfigYoutubeTest {
                 youtubeEnabled = true,
                 youtubeRelayUrl = "http://localhost:8788/embed/youtube.html",
                 youtubeLastLink = LAST_LINK,
+                youtubeVolume = SAVED_VOLUME,
             ),
         )
         assertTrue(saved.contains("youtubeEnabled"), "flag is written to disk")
         assertTrue(saved.contains("youtubeRelayUrl"), "override is written to disk")
         assertTrue(saved.contains("youtubeLastLink"), "last link is written to disk")
+        assertTrue(saved.contains("youtubeVolume"), "volume is written to disk")
 
         val reloaded = json.decodeFromString<ModConfig>(saved)
         assertTrue(reloaded.youtubeEnabled, "enabled state persists across a save/load cycle")
         assertEquals("http://localhost:8788/embed/youtube.html", reloaded.youtubeRelayUrl)
         assertEquals(LAST_LINK, reloaded.youtubeLastLink, "last link persists across a save/load cycle")
+        assertEquals(SAVED_VOLUME, reloaded.youtubeVolume, "volume persists across a save/load cycle")
     }
 
     @Test
@@ -84,6 +90,7 @@ class ModConfigYoutubeTest {
     }
 
     private companion object {
+        const val SAVED_VOLUME = 20
         const val LAST_LINK = "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG"
     }
 }

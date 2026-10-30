@@ -16,6 +16,12 @@ import net.minecraft.client.input.MouseButtonEvent
  */
 internal fun pendingLoadToApply(enabled: Boolean, pendingUrl: String?): String? = pendingUrl?.takeIf { enabled }
 
+/** The relay page's script API (83-1). */
+private const val RELAY_API = "window.dyetracker"
+
+/** Script that makes the relay page's API [call], such as `pause()`; a no-op on a page without the API. */
+internal fun relayJs(call: String): String = "$RELAY_API&&$RELAY_API.$call"
+
 /**
  * Owns the one MCEF Modern (Chromium) browser that plays YouTube (PBI 83). Nothing here touches
  * MCEF until [startInitialization] is called. Every call runs on the client thread; the only work
@@ -36,6 +42,7 @@ object YoutubeBrowser {
     private var initialization: MCEFApi.Initialization? = null
     private var browser: MCEFBrowser? = null
     private var pendingUrl: String? = null
+    private var loadIssued = false
     private var widthPx = DEFAULT_WIDTH_PX
     private var heightPx = DEFAULT_HEIGHT_PX
 
@@ -72,6 +79,7 @@ object YoutubeBrowser {
      * existing one. Before MCEF is ready the URL is remembered and loaded when it is.
      */
     fun load(url: String) {
+        loadIssued = true
         if (!isReady()) {
             pendingUrl = url
             return
@@ -85,6 +93,9 @@ object YoutubeBrowser {
             current.cefBrowser.loadURL(url)
         }
     }
+
+    /** True once [load] has been called this client session, even if that load still waits for Chromium. */
+    fun wasLoaded(): Boolean = loadIssued
 
     /** Size the browser to [widthPx] x [heightPx] real pixels; a no-op when unchanged. */
     fun resize(widthPx: Int, heightPx: Int) {

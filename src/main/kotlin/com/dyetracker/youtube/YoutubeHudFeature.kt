@@ -15,6 +15,7 @@ import net.minecraft.client.Minecraft
  * provider that, each frame, draws the browser as a [YoutubePanelWidget] at the single
  * [YoutubeWidgetConfig] placement, with [YoutubePlacementEditor], so the panel gets drag-to-move,
  * scroll-to-scale, visibility toggle, F1-hide, bounce and persisted placement from the toolkit.
+ * Its bounce corner hits make no particle burst, as nothing may draw over the video.
  *
  * Nothing is drawn while YouTube is off, or while the control screen ([YoutubeScreen]) is open: the
  * screen shows the same browser enlarged, and the panel takes it back when the screen closes.
@@ -41,7 +42,14 @@ object YoutubeHudFeature {
                 // stored value is lower only if an old file had it; the editor never writes lower.
                 val scale = YoutubePanelSize.effectiveScale(placement.scale)
                 val widget = YoutubePanelWidget(scale, client.window.guiScale)
-                listOf(HudWidgetEntry(placement.copy(scale = scale), widget, YoutubePlacementEditor))
+                listOf(
+                    HudWidgetEntry(
+                        placement.copy(scale = scale),
+                        widget,
+                        YoutubePlacementEditor,
+                        cornerCelebration = false,
+                    ),
+                )
             }
         }
         ClientTickEvents.END_CLIENT_TICK.register { client ->

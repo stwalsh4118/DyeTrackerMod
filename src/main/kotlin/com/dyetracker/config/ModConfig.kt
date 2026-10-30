@@ -7,6 +7,7 @@ import com.dyetracker.rotation.RotationWidgetConfig
 import com.dyetracker.spotify.SpotifyWidgetConfig
 import com.dyetracker.ui.theme.HUD_PANEL_ALPHA_DEFAULT
 import com.dyetracker.ui.theme.ThemePresets
+import com.dyetracker.youtube.YoutubeConstants
 import com.dyetracker.youtube.YoutubeWidgetConfig
 import kotlinx.serialization.Serializable
 
@@ -152,6 +153,12 @@ data class ModConfig(
      * to blank so existing config files load unchanged.
      */
     val youtubeLastLink: String = "",
+
+    /**
+     * The YouTube player's own volume, 0–100 (PBI 83), before Minecraft's master volume scales it.
+     * Defaults to 50 so existing config files load unchanged.
+     */
+    val youtubeVolume: Int = YoutubeConstants.VOLUME_DEFAULT,
 
     /**
      * Placement (position/scale/visibility) of the singleton YouTube HUD panel. Null until first

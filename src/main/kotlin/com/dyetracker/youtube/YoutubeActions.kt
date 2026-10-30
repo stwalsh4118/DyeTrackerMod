@@ -7,9 +7,11 @@ import com.dyetracker.menu.MenuOpenRequest
 import net.dimaskama.mcef.api.MCEFApi.Initialization.Stage
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.minecraft.ChatFormatting
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ChatScreen
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
+import net.minecraft.sounds.SoundSource
 
 /** The line sent when Chromium has started. */
 internal const val YOUTUBE_READY_LINE = "YouTube: ready."
@@ -21,6 +23,21 @@ internal const val YOUTUBE_FAILED_LINE = "YouTube: Chromium failed to start. See
 internal const val YOUTUBE_OFF_LINE = "YouTube is off. Turn it on with /dyetracker youtube on"
 
 private const val STARTING_LINE = "YouTube: starting Chromium…"
+
+/** Pauses the relay page's player. */
+private val PAUSE_JS = relayJs("pause()")
+
+/** Plays the relay page's player when paused, else pauses it. */
+private val TOGGLE_JS = relayJs("toggle()")
+
+/** [YOUTUBE_OFF_LINE] as the chat line a YouTube action sends when the feature is off. */
+internal fun youtubeOffLine(): Component = Component.literal(YOUTUBE_OFF_LINE).withStyle(ChatFormatting.YELLOW)
+
+/**
+ * The script `/dyetracker youtube pause` runs: play/pause while the player is [shown], else only
+ * pause, so the command never starts a video that isn't on screen.
+ */
+internal fun pauseCommandJs(shown: Boolean): String = if (shown) TOGGLE_JS else PAUSE_JS
 
 /**
  * The chat line for Chromium start-up [stage], or null for a stage with no line of its own.
@@ -45,9 +62,13 @@ object YoutubeActions {
     private const val PLAYING_LINE = "YouTube: playing."
     private const val WIDGET_SHOWN_LINE = "YouTube widget: shown."
     private const val WIDGET_HIDDEN_LINE = "YouTube widget: hidden."
+    private const val PLAY_PAUSE_LINE = "YouTube: play/pause."
+    private const val STOPPED_LINE = "YouTube: stopped."
+    private const val VOLUME_LINE_PREFIX = "YouTube volume: "
+    private const val VOLUME_LINE_SUFFIX = "%."
 
-    /** Pauses the relay page's player; a no-op on a page without the relay's API. */
-    private const val PAUSE_JS = "window.dyetracker&&window.dyetracker.pause()"
+    /** Stops the relay page's player. */
+    private val STOP_JS = relayJs("stop()")
 
     private val openRequest = MenuOpenRequest()
 
@@ -82,13 +103,15 @@ object YoutubeActions {
 
     /**
      * Turn YouTube off and pause the video. A load still waiting for Chromium is dropped and
-     * start-up progress stops being reported, so nothing plays or reports after "off".
+     * start-up progress stops being reported, so nothing plays or reports after "off". The player
+     * counts as not shown again, so a later "on" doesn't resume the video this paused.
      */
     fun turnOff(feedback: (Component) -> Unit) {
         ConfigManager.setYoutubeEnabled(false)
         YoutubeBrowser.cancelPendingLoad()
         progressFeedback = null
         YoutubeBrowser.runJs(PAUSE_JS)
+        YoutubePlaybackTicker.resetShown()
         feedback(Component.literal(OFF_LINE).withStyle(ChatFormatting.YELLOW))
     }
 
@@ -99,17 +122,14 @@ object YoutubeActions {
      * is off or [text] isn't a link.
      */
     fun playLink(text: String, feedback: (Component) -> Unit): Boolean {
-        if (!ConfigManager.isYoutubeEnabled()) {
-            feedback(Component.literal(YOUTUBE_OFF_LINE).withStyle(ChatFormatting.YELLOW))
-            return false
-        }
+        if (!requireEnabled(feedback)) return false
         val link = YoutubeLink.parse(text)
         if (link == null) {
             feedback(Component.literal(YoutubeConstants.INVALID_LINK_MESSAGE).withStyle(ChatFormatting.RED))
             return false
         }
         YoutubeBrowser.startInitialization()
-        YoutubeBrowser.load(YoutubeLink.relayUrl(ConfigManager.youtubeRelayBase(), link, autoplay = true))
+        loadLink(link, autoplay = true)
         ConfigManager.setYoutubeLastLink(text.trim())
         feedback(Component.literal(PLAYING_LINE).withStyle(ChatFormatting.GREEN))
         return true
@@ -120,10 +140,7 @@ object YoutubeActions {
      * to [feedback]. Sends the off line instead when YouTube is off.
      */
     fun toggleWidget(feedback: (Component) -> Unit) {
-        if (!ConfigManager.isYoutubeEnabled()) {
-            feedback(Component.literal(YOUTUBE_OFF_LINE).withStyle(ChatFormatting.YELLOW))
-            return
-        }
+        if (!requireEnabled(feedback)) return
         val visible = !(ConfigManager.youtubePlacements.all().firstOrNull()?.visible ?: YoutubeWidgetConfig().visible)
         YoutubePlacementEditor.setVisible(YoutubeConstants.WIDGET_ID, visible)
         val line = if (visible) {
@@ -135,11 +152,62 @@ object YoutubeActions {
     }
 
     /**
+     * Play or pause the video ([pauseCommandJs]: only pause while it isn't on screen), sending the
+     * result to [feedback], or the off line when YouTube is off.
+     */
+    fun togglePause(feedback: (Component) -> Unit) {
+        if (!requireEnabled(feedback)) return
+        YoutubeBrowser.runJs(pauseCommandJs(YoutubePlaybackTicker.isShownNow(Minecraft.getInstance())))
+        feedback(Component.literal(PLAY_PAUSE_LINE).withStyle(ChatFormatting.GREEN))
+    }
+
+    /** Stop the video, sending the result to [feedback], or the off line when YouTube is off. */
+    fun stop(feedback: (Component) -> Unit) {
+        if (!requireEnabled(feedback)) return
+        YoutubeBrowser.runJs(STOP_JS)
+        feedback(Component.literal(STOPPED_LINE).withStyle(ChatFormatting.YELLOW))
+    }
+
+    /**
+     * Save the player's own volume [percent] (0–100), sending the new value to [feedback], or the
+     * off line when YouTube is off. The playback ticker sends it to the page on the next tick.
+     */
+    fun setVolume(percent: Int, feedback: (Component) -> Unit) {
+        if (!requireEnabled(feedback)) return
+        ConfigManager.setYoutubeVolume(percent)
+        val line = VOLUME_LINE_PREFIX + ConfigManager.youtubeVolume() + VOLUME_LINE_SUFFIX
+        feedback(Component.literal(line).withStyle(ChatFormatting.GREEN))
+    }
+
+    /** The volume the player gets now: the saved volume scaled by Minecraft's master volume. */
+    fun currentVolume(): Int {
+        val master = Minecraft.getInstance().options.getSoundSourceVolume(SoundSource.MASTER)
+        return YoutubePlayback.effectiveVolume(ConfigManager.youtubeVolume(), master)
+    }
+
+    /**
+     * Load [link] on the relay page at [currentVolume], starting it when [autoplay]. A page load
+     * resets the player's volume and the URL restores it, so the ticker counts this volume as sent.
+     */
+    internal fun loadLink(link: YoutubeLink, autoplay: Boolean) {
+        val volume = currentVolume()
+        YoutubeBrowser.load(YoutubeLink.relayUrl(ConfigManager.youtubeRelayBase(), link, autoplay, volume))
+        YoutubePlaybackTicker.volumeSent(volume)
+    }
+
+    /**
      * Open the control screen on the next client tick. A command can't open it itself: the chat
      * screen that ran the command closes itself right after, closing the new screen too.
      */
     fun requestOpenScreen() {
         openRequest.request()
+    }
+
+    /** True when YouTube is on; else sends the off line to [feedback] and returns false. */
+    private fun requireEnabled(feedback: (Component) -> Unit): Boolean {
+        if (ConfigManager.isYoutubeEnabled()) return true
+        feedback(youtubeOffLine())
+        return false
     }
 
     /** The control screen opens over no screen or the chat that ran the command, never over another screen. */

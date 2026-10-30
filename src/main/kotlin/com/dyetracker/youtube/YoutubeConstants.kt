@@ -26,6 +26,15 @@ object YoutubeConstants {
     /** The player's aspect ratio, height part. */
     const val ASPECT_H = 9
 
+    /** The lowest player volume, in percent. */
+    const val VOLUME_MIN = 0
+
+    /** The highest player volume, in percent. */
+    const val VOLUME_MAX = 100
+
+    /** The player volume before the player sets one, in percent. */
+    const val VOLUME_DEFAULT = 50
+
     /** A bare YouTube video ID: 11 letters, digits, dashes or underscores. */
     val VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
 
