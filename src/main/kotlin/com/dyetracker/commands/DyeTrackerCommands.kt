@@ -29,6 +29,9 @@ import com.dyetracker.ui.texture.ImageTextureManager
 import com.dyetracker.ui.theme.DyeThemeColors
 import com.dyetracker.ui.theme.ThemePresets
 import com.dyetracker.ui.theme.selectedThemeKey
+import com.dyetracker.youtube.YOUTUBE_OFF_LINE
+import com.dyetracker.youtube.YoutubeActions
+import com.dyetracker.youtube.YoutubeBrowser
 import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.arguments.StringArgumentType
 import kotlinx.coroutines.CoroutineScope
@@ -65,6 +68,12 @@ object DyeTrackerCommands {
 
     /** The subcommands registered under `/dyetracker spotify`, in [SPOTIFY_USAGE] order. */
     internal val SPOTIFY_SUBCOMMANDS = listOf("help", "clientid", "login", "logout", "now", "toggle", "edit", "tint")
+
+    /** The `/dyetracker youtube` usage (PBI 83), shown for a bare `play` and in the help. */
+    internal const val YOUTUBE_USAGE = "/dyetracker youtube [on|off|play <id>]"
+
+    /** The subcommands registered under `/dyetracker youtube`, in [YOUTUBE_USAGE] order. */
+    internal val YOUTUBE_SUBCOMMANDS = listOf("on", "off", "play")
 
     private val gifCommandScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -533,6 +542,45 @@ object DyeTrackerCommands {
                             1
                         }
                 )
+                .then(
+                    ClientCommands.literal("youtube")
+                        .then(
+                            ClientCommands.literal("on")
+                                .executes { context ->
+                                    handleYoutubeOnCommand(context.source)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("off")
+                                .executes { context ->
+                                    handleYoutubeOffCommand(context.source)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("play")
+                                .then(
+                                    ClientCommands.argument("videoId", StringArgumentType.word())
+                                        .executes { context ->
+                                            handleYoutubePlayCommand(
+                                                context.source,
+                                                StringArgumentType.getString(context, "videoId"),
+                                            )
+                                            1
+                                        }
+                                )
+                                .executes { context ->
+                                    sendYoutubeUsage(context.source)
+                                    1
+                                }
+                        )
+                        // Bare `/dyetracker youtube` opens the control screen.
+                        .executes { context ->
+                            handleYoutubeCommand(context.source)
+                            1
+                        }
+                )
                 .executes { context ->
                     showHelp(context.source)
                     1
@@ -702,6 +750,39 @@ object DyeTrackerCommands {
         // The same shared edit screen as `rotation edit`, opened on the next tick (the chat screen
         // closes itself after the command). The screen is the feedback.
         SpotifyHudFeature.requestEditScreen()
+    }
+
+    private fun sendYoutubeUsage(source: FabricClientCommandSource) {
+        source.sendFeedback(
+            Component.literal("Usage: $YOUTUBE_USAGE")
+                .withStyle(ChatFormatting.YELLOW)
+        )
+    }
+
+    /**
+     * Bare `/dyetracker youtube` (PBI 83): when on, start Chromium if this session hasn't yet and
+     * open the control screen on the next tick (the chat screen closes itself after the command).
+     * The screen is the feedback.
+     */
+    private fun handleYoutubeCommand(source: FabricClientCommandSource) {
+        if (!ConfigManager.isYoutubeEnabled()) {
+            source.sendFeedback(Component.literal(YOUTUBE_OFF_LINE).withStyle(ChatFormatting.YELLOW))
+            return
+        }
+        YoutubeBrowser.startInitialization()
+        YoutubeActions.requestOpenScreen()
+    }
+
+    private fun handleYoutubeOnCommand(source: FabricClientCommandSource) {
+        YoutubeActions.turnOn { source.sendFeedback(it) }
+    }
+
+    private fun handleYoutubeOffCommand(source: FabricClientCommandSource) {
+        YoutubeActions.turnOff { source.sendFeedback(it) }
+    }
+
+    private fun handleYoutubePlayCommand(source: FabricClientCommandSource, videoId: String) {
+        YoutubeActions.playVideoId(videoId) { source.sendFeedback(it) }
     }
 
     private fun handleRotationToggleCommand(source: FabricClientCommandSource) {
@@ -1606,6 +1687,14 @@ object DyeTrackerCommands {
                 .withStyle(ChatFormatting.YELLOW)
                 .append(
                     Component.literal(" - Show your Spotify now playing")
+                        .withStyle(ChatFormatting.GRAY)
+                )
+        )
+        source.sendFeedback(
+            Component.literal("  $YOUTUBE_USAGE")
+                .withStyle(ChatFormatting.YELLOW)
+                .append(
+                    Component.literal(" - Play a YouTube video in game")
                         .withStyle(ChatFormatting.GRAY)
                 )
         )

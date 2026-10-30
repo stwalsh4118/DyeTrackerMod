@@ -132,6 +132,19 @@ data class ModConfig(
      * Background alpha (0–255) of the HUD widget panels (PBI 81), on every theme. 200 is the original look.
      */
     val hudPanelAlpha: Int = HUD_PANEL_ALPHA_DEFAULT,
+
+    /**
+     * Whether the in-game YouTube player is on (PBI 83). Defaults to false so existing config files
+     * load unchanged.
+     */
+    val youtubeEnabled: Boolean = false,
+
+    /**
+     * Hand-edit override for the YouTube relay page URL (PBI 83), for testing against a local relay.
+     * Blank uses `YoutubeConstants.RELAY_URL`. Defaults to blank so existing config files load
+     * unchanged.
+     */
+    val youtubeRelayUrl: String = "",
 ) {
     companion object {
         const val DEFAULT_API_URL = "https://dye-tracker-api.seanwalsh4118-7a3.workers.dev"

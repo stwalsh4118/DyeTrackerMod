@@ -21,6 +21,8 @@ import com.dyetracker.ui.bounce.BounceController
 import com.dyetracker.ui.edit.EditModeKeybind
 import com.dyetracker.ui.hud.HudWidgetHost
 import com.dyetracker.ui.texture.ImageTextureManager
+import com.dyetracker.youtube.YoutubeActions
+import com.dyetracker.youtube.YoutubeBrowser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +68,8 @@ class DyeTrackerModClient : ClientModInitializer {
         SkyBlockTracker.register()
         DiscordPresence.start()
         SpotifyPoller.start()
+        // Tick listeners only: MCEF is first touched when the player turns YouTube on (PBI 83).
+        YoutubeActions.register()
 
         // Resume DVD-bounce mode in its persisted state before the first frame (PBI 38). Config is
         // already loaded by the common init; drift positions are seeded lazily on the first render.
@@ -82,6 +86,8 @@ class DyeTrackerModClient : ClientModInitializer {
             DyeProgressPoller.stop()
             DiscordPresence.stop()
             SpotifyPoller.stop()
+            // MCEF disposes its own Chromium app; we only close our browser.
+            YoutubeBrowser.close()
             ImageTextureManager.releaseAll()
             HudWidgetHost.clearAllFirstRenderMarks()
         }

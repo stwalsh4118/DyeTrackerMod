@@ -13,6 +13,7 @@ import com.dyetracker.ui.theme.clampHudAlpha
 import com.dyetracker.ui.theme.resetCustom
 import com.dyetracker.ui.theme.startCustomEdit
 import com.dyetracker.ui.theme.validOverrides
+import com.dyetracker.youtube.relayBase
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import net.fabricmc.loader.api.FabricLoader
@@ -210,6 +211,25 @@ object ConfigManager {
     fun setDiscordEnabled(enabled: Boolean) {
         update { it.copy(discordEnabled = enabled) }
     }
+
+    /**
+     * Whether the in-game YouTube player is on (PBI 83).
+     */
+    fun isYoutubeEnabled(): Boolean = config.youtubeEnabled
+
+    /**
+     * Persist the YouTube player on/off flag, flushing to disk immediately via the standard
+     * [update] path.
+     */
+    fun setYoutubeEnabled(enabled: Boolean) {
+        update { it.copy(youtubeEnabled = enabled) }
+    }
+
+    /**
+     * The YouTube relay page to load (PBI 83): the hand-edited `youtubeRelayUrl` override when set,
+     * else the production relay.
+     */
+    fun youtubeRelayBase(): String = relayBase(config.youtubeRelayUrl)
 
     /**
      * The dye the Discord card shows as the hunt (PBI 77), blank for none. Read by the presence
