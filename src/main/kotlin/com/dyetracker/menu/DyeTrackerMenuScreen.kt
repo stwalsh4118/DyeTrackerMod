@@ -27,6 +27,7 @@ import com.dyetracker.overlay.GifPlacementEditor
 import com.dyetracker.rotation.DyeSprites
 import com.dyetracker.rotation.RotationPlacementEditor
 import com.dyetracker.rotation.RotationWidgetConfig
+import com.dyetracker.session.GrindSessions
 import com.dyetracker.spotify.SessionStatus
 import com.dyetracker.spotify.SpotifyActions
 import com.dyetracker.spotify.SpotifyAuthStore
@@ -91,7 +92,7 @@ import kotlin.math.roundToInt
  * whether a click would pin it.
  *
  * The header's tab pills switch between the Dyes tab (all of the above), the Collection tab, the
- * Achievements tab, the History tab and the Settings tab. The Collection tab keeps the profile strip and shows which of the Dyes tab's
+ * Achievements tab, the History tab, the Sessions tab and the Settings tab. The Collection tab keeps the profile strip and shows which of the Dyes tab's
  * dyes the player owns on that profile, like the website's Collection page ([CollectionTabView]),
  * with category chips (owned/total each) and an All / Owned / Unowned filter of its own, kept while
  * the screen is open. The collection is fetched alongside the dyes (cached dyes shown on opening,
@@ -115,6 +116,8 @@ import kotlin.math.roundToInt
  * ([COLLECTION_CACHE], [ACHIEVEMENTS_CACHE], [HISTORY_CACHE], [HISTORY_SERIES_CACHE]); a profile's
  * cached entry shows at once while it is fetched again in the background, and a failed background
  * fetch keeps it on screen.
+ * The Sessions tab has no profile strip: it shows the player's grind session ([SessionsTabView],
+ * its state in [sessionsTab]), loaded again each time the tab is opened ([GrindSessions.refresh]).
  * The strip's status text is the shown tab's: how old its data is, "refreshing…" or "refresh failed". Refresh
  * fetches the shown tab's data again ([MenuRefresh]): on the Dyes tab the dyes and the collection,
  * on the Collection tab the collection (and the dyes while they aren't loaded).
@@ -138,6 +141,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
         COLLECTION("Collection"),
         ACHIEVEMENTS("Achievements"),
         HISTORY("History"),
+        SESSIONS("Sessions"),
         SETTINGS("Settings"),
     }
 
@@ -347,6 +351,15 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
     private var historyDye: String? = null
 
     /**
+     * The Sessions tab's picker, picks and running start or stop; its search field is a widget only
+     * while the picker is open, focused when it opens.
+     */
+    private val sessionsTab = SessionsTabModel(
+        addField = { field -> setFocused(addRenderableWidget(field)) },
+        removeField = { field -> removeWidget(field) },
+    )
+
+    /**
      * Refresh is ignored while the shown tab's fetch runs: on the Collection tab a collection fetch
      * or a dyes load behind Loading ([MenuRefresh.collectionTabBlocked]), on the Achievements tab an
      * achievements fetch, on the History tab a history fetch, else a dyes load ([fetchRunning]).
@@ -356,7 +369,8 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
             MenuTab.COLLECTION -> MenuRefresh.collectionTabBlocked(collectionFetch.busy, state is ViewState.Loading)
             MenuTab.ACHIEVEMENTS -> achievementsFetch.busy
             MenuTab.HISTORY -> historyFetch.busy
-            MenuTab.DYES, MenuTab.SETTINGS -> fetchRunning
+            // The Sessions and Settings tabs show no strip, so no Refresh pill.
+            MenuTab.DYES, MenuTab.SESSIONS, MenuTab.SETTINGS -> fetchRunning
         }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -414,8 +428,9 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
     override fun init() {
         super.init()
         clampScrollToContent() // a resize changes the viewport and column count
-        // A resize rebuilds the widgets, clearing them first: put the field back, with what was typed.
+        // A resize rebuilds the widgets, clearing them first: put the fields back, with what was typed.
         clientIdField?.let { addRenderableWidget(it) }
+        sessionsTab.field?.let { addRenderableWidget(it) }
         // Opened on the Settings tab ([openOnSettings]): no tab click has added the field yet.
         if (tab == MenuTab.SETTINGS && clientIdField == null) addClientIdField()
         if (started) return
@@ -455,7 +470,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
             MenuTab.COLLECTION -> MenuRefresh.collectionTab(dyesLoaded = state is ViewState.Loaded)
             MenuTab.ACHIEVEMENTS -> MenuRefresh.ACHIEVEMENTS_TAB
             MenuTab.HISTORY -> MenuRefresh.HISTORY_TAB
-            MenuTab.DYES, MenuTab.SETTINGS -> MenuRefresh.DYES_TAB
+            MenuTab.DYES, MenuTab.SESSIONS, MenuTab.SETTINGS -> MenuRefresh.DYES_TAB
         }
         if (plan.dyes) fetchProfile(current)
         if (plan.collection) fetchCollection()
@@ -742,16 +757,19 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
             val next = MenuTab.valueOf(tabPill.key)
             if (next == MenuTab.SETTINGS && clientIdField == null) addClientIdField()
             if (next != MenuTab.SETTINGS) removeClientIdField()
+            if (next != MenuTab.SESSIONS) sessionsTab.closePicker()
             tab = next
             when (tab) {
                 MenuTab.COLLECTION -> ensureCollection() // reuses the Dyes tab's collection; retries a failed one
                 MenuTab.ACHIEVEMENTS -> ensureAchievements() // fetched once per profile; retries a failed one
                 MenuTab.HISTORY -> ensureHistory() // fetched once per profile and period; retries a failed one
+                MenuTab.SESSIONS -> GrindSessions.refresh() // the running session as the API has it now
                 MenuTab.DYES, MenuTab.SETTINGS -> Unit
             }
             return true
         }
         if (tab == MenuTab.SETTINGS) return clickSettings(click.x(), click.y(), doubled)
+        if (tab == MenuTab.SESSIONS) return SessionsTabView.click(font, sessionsTab, sessionsArea(), click.x(), click.y())
         val dyes = visibleDyes()
         val grid = gridGeometry(dyes.size)
         val currentStrip = strip
@@ -1115,6 +1133,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
             )
             return true
         }
+        if (tab == MenuTab.SESSIONS) return SessionsTabView.scroll(font, sessionsTab, sessionsArea(), vertical)
         if (tab == MenuTab.HISTORY) {
             if (historyRows().isEmpty()) return false // no list shows
             val geometry = historyGeometry()
@@ -1231,6 +1250,12 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
         periodPillLabels().zip(geometry.pills) { (key, label), (_, rect) ->
             MenuPill(key, label, rect, selected = key == historyPeriod.name)
         }
+
+    /** Where the Sessions tab sits: as wide as the profile strip, from where it would be down to the bottom margin. */
+    private fun sessionsArea(): Rect {
+        val stripRow = gridGeometry(0).stripRow
+        return Rect(stripRow.x, stripRow.y, stripRow.width, height - stripRow.y - MenuLayout.OUTER_MARGIN)
+    }
 
     /** Keeps [collectionScroll] within the Collection grid; leaves it while no grid shows. */
     private fun clampCollectionScroll() {
@@ -1398,7 +1423,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
             MenuTab.COLLECTION -> loaded?.let { collectionFetch.stateFor(it.result.profile.id) }
             MenuTab.ACHIEVEMENTS -> strip?.profile?.id?.let(achievementsFetch::stateFor)
             MenuTab.HISTORY -> strip?.profile?.id?.let { historyFetch.stateFor(historyKey(it, historyPeriod)) }
-            MenuTab.DYES, MenuTab.SETTINGS -> return loaded?.let { statusText(fetchedAtMs, dyesRefresh) }
+            MenuTab.DYES, MenuTab.SESSIONS, MenuTab.SETTINGS -> return loaded?.let { statusText(fetchedAtMs, dyesRefresh) }
         }
         return (tabState as? FetchState.Loaded)?.let { statusText(it.fetchedAtMs, it.refresh) }
     }
@@ -1635,9 +1660,10 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
             MenuTab.COLLECTION -> drawCollectionTab(context, mouseX, mouseY)
             MenuTab.ACHIEVEMENTS -> drawAchievementsTab(context, mouseX, mouseY)
             MenuTab.HISTORY -> drawHistoryTab(context, mouseX, mouseY)
+            MenuTab.SESSIONS -> SessionsTabView.draw(this, context, font, sessionsTab, sessionsArea(), mouseX, mouseY)
             MenuTab.SETTINGS -> drawSettings(context, mouseX, mouseY)
         }
-        // The widgets (the Settings tab's Client ID field) go over the panel, once it has placed them.
+        // The widgets (the Client ID field, the Sessions picker's search field) go over the tab, once it has placed them.
         super.extractRenderState(context, mouseX, mouseY, delta)
         drawPinMessage(context)
     }
