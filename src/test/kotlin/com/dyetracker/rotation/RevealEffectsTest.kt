@@ -1,6 +1,8 @@
 package com.dyetracker.rotation
 
 import com.dyetracker.data.DyeRotation
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.Test
@@ -72,8 +74,8 @@ class RevealEffectsTest {
 
     @Test
     fun `sparks start at the dye and are gone before the reveal closes`() {
-        val sparks = sparks(is3x = true, Random(1))
-        assertTrue(sparks.size > sparks(is3x = false, Random(1)).size)
+        val sparks = sparks(RevealHit.JACKPOT.force, Random(1))
+        assertTrue(sparks.size > sparks(RevealHit.NORMAL.force, Random(1)).size)
         for (spark in sparks) {
             assertEquals(0f, spark.x(0), 0.001f)
             assertEquals(0f, spark.y(0), 0.001f)
@@ -84,9 +86,31 @@ class RevealEffectsTest {
 
     @Test
     fun `confetti falls in from above, in the rotation's colors`() {
-        for (piece in confetti(3, Random(1))) {
+        for (piece in confetti(50, 3, Random(1))) {
             assertTrue(piece.y(0) <= 0f && piece.y(5_000) > 0f)
             assertTrue(piece.color in 0..2)
+        }
+    }
+
+    @Test
+    fun `a jackpot strikes again and again, any other 3x once`() {
+        assertEquals(100, RevealHit.JACKPOT.sinceBlow(100))
+        assertEquals(50, RevealHit.JACKPOT.sinceBlow(1_250))
+        assertEquals(1_250, RevealHit.TOP.sinceBlow(1_250))
+        assertEquals(-5, RevealHit.JACKPOT.sinceBlow(-5))
+    }
+
+    @Test
+    fun `every sound is in the jar`() {
+        val sounds = Json.parseToJsonElement(
+            assertNotNull(javaClass.getResource("/assets/dyetracker/sounds.json")).readText()
+        ).jsonObject
+        assertEquals(
+            setOf("tension", "tick", "heartbeat", "hit_1", "hit_2", "hit_wanted", "hit_top", "hit_jackpot"),
+            sounds.keys.map { it.removePrefix("reveal.") }.toSet(),
+        )
+        for (key in sounds.keys) {
+            assertNotNull(javaClass.getResource("/assets/dyetracker/sounds/${key.replace('.', '/')}.ogg"), key)
         }
     }
 }

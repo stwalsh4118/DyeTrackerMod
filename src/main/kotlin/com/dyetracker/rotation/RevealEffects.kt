@@ -42,20 +42,37 @@ private const val BURST_OPEN_MS = 650f
 private const val BURST_PULSE = 0.05f
 private const val BURST_PULSE_PERIOD_MS = 1_400f
 
-/** The screen shake of a landing: its length, its reach in pixels and how fast it swings. */
+/** The screen shake of a landing: its length and how fast it swings. */
 private const val SHAKE_MS = 420L
-private const val SHAKE_PX = 3f
-private const val SHAKE_3X_PX = 8f
 private const val SHAKE_X_SPEED = 0.09f
 private const val SHAKE_Y_SPEED = 0.117f
 
 /** The heartbeats before a 3x dye lands, in ms before the stop. */
-private val HEARTBEATS_MS = longArrayOf(2_400, 2_150, 1_600, 1_350, 900, 700, 420, 250, 110)
+private val HEARTBEATS_MS = longArrayOf(2_400, 2_200, 1_600, 1_400, 800, 600)
 
-private const val SPARK_COUNT = 36
-private const val SPARK_3X_COUNT = 90
-private const val SPARK_SPEED = 230f
-private const val SPARK_3X_SPEED = 420f
+/**
+ * What a landing sets off: how far it shakes the screen, in pixels, its [sparks] and how fast they
+ * fly, its confetti, and the blows it comes in, in ms after the stop, matching the beats of its sound.
+ */
+class HitForce(val shakePx: Float, val sparks: Int, val sparkSpeed: Float, val confetti: Int, vararg val blowsMs: Long)
+
+private val NORMAL_FORCE = HitForce(shakePx = 3f, sparks = 36, sparkSpeed = 230f, confetti = 0, 0)
+private val WANTED_FORCE = HitForce(shakePx = 6f, sparks = 80, sparkSpeed = 340f, confetti = 0, 0, 400)
+private val TOP_FORCE = HitForce(shakePx = 8f, sparks = 90, sparkSpeed = 420f, confetti = 90, 0)
+private val JACKPOT_FORCE =
+    HitForce(shakePx = 12f, sparks = 130, sparkSpeed = 520f, confetti = 260, 0, 1_200, 2_000, 2_800)
+
+val RevealHit.force: HitForce
+    get() = when (this) {
+        RevealHit.NORMAL -> NORMAL_FORCE
+        RevealHit.WANTED -> WANTED_FORCE
+        RevealHit.TOP -> TOP_FORCE
+        RevealHit.JACKPOT -> JACKPOT_FORCE
+    }
+
+/** How long ago the latest blow of a landing [sinceMs] ago was. */
+fun RevealHit.sinceBlow(sinceMs: Long): Long = sinceMs - (force.blowsMs.lastOrNull { it <= sinceMs } ?: 0L)
+
 private const val SPARK_MIN_SPEED = 0.25f
 private const val SPARK_DRAG = 2.6f
 private const val SPARK_LIFT = 70f
@@ -63,8 +80,7 @@ private const val GRAVITY = 230f
 private val SPARK_LIFE_MS = 700..1_500
 private val SPARK_SIZES = 2..4
 
-private const val CONFETTI_COUNT = 90
-private const val CONFETTI_SPREAD_MS = 3_200
+private const val CONFETTI_SPREAD_MS = 4_500
 private val CONFETTI_SPEEDS = 70..150
 private const val CONFETTI_SWAY_PX = 10f
 private const val CONFETTI_SWAY_SPEED = 3f
@@ -97,7 +113,7 @@ fun tension(reel: RevealReel, elapsedMs: Long): Float {
     return (1f - (reel.stopMs - elapsedMs).toFloat() / length).coerceAtLeast(0f).pow(2)
 }
 
-/** The size of a winner that landed [sinceMs] ago, against a normal tile. */
+/** The size of a winner whose last blow was [sinceMs] ago, against a normal tile. */
 fun winnerScale(sinceMs: Long): Float {
     val breath = if (sinceMs < PUNCH_MS) 0f else sin((sinceMs - PUNCH_MS) / BREATH_PERIOD_MS * 2 * PI.toFloat())
     return WINNER_SCALE + (PUNCH_SCALE - WINNER_SCALE) * impact(sinceMs, PUNCH_MS).pow(2) + BREATH_SCALE * breath
@@ -108,8 +124,8 @@ fun shake(reels: List<RevealReel>, elapsedMs: Long): Pair<Float, Float> {
     var x = 0f
     var y = 0f
     for (reel in reels) {
-        val since = elapsedMs - reel.stopMs
-        val reach = (if (reel.is3x) SHAKE_3X_PX else SHAKE_PX) * impact(since, SHAKE_MS).pow(2)
+        val since = reel.prize.hit.sinceBlow(elapsedMs - reel.stopMs)
+        val reach = reel.prize.hit.force.shakePx * impact(since, SHAKE_MS).pow(2)
         x += reach * cos(since * SHAKE_X_SPEED)
         y += reach * sin(since * SHAKE_Y_SPEED)
     }
@@ -138,12 +154,11 @@ class Spark(
     private fun travelled(sinceMs: Long): Float = (1 - exp(-SPARK_DRAG * sinceMs / MS_PER_SECOND)) / SPARK_DRAG
 }
 
-/** The sparks of a landing, thrown all around and a little up. */
-fun sparks(is3x: Boolean, random: Random): List<Spark> {
-    val speed = if (is3x) SPARK_3X_SPEED else SPARK_SPEED
-    return List(if (is3x) SPARK_3X_COUNT else SPARK_COUNT) {
+/** The sparks of one blow of [force], thrown all around and a little up. */
+fun sparks(force: HitForce, random: Random): List<Spark> {
+    return List(force.sparks) {
         val angle = random.nextFloat() * 2 * PI.toFloat()
-        val pace = speed * max(SPARK_MIN_SPEED, random.nextFloat())
+        val pace = force.sparkSpeed * max(SPARK_MIN_SPEED, random.nextFloat())
         Spark(
             speedX = cos(angle) * pace,
             speedY = sin(angle) * pace - SPARK_LIFT,
@@ -154,7 +169,7 @@ fun sparks(is3x: Boolean, random: Random): List<Spark> {
     }
 }
 
-/** A piece of the confetti a 3x dye brings; [color] picks one of the rotation's dyes. */
+/** A piece of the confetti a 3x dye brings; [color] picks one of its colors. */
 class Confetti(
     private val across: Float, private val delayMs: Int, private val speed: Int, private val phase: Float, val color: Int,
 ) {
@@ -168,8 +183,8 @@ class Confetti(
     fun angle(sinceMs: Long): Float = phase + sinceMs / MS_PER_SECOND * CONFETTI_SWAY_SPEED
 }
 
-/** Confetti in [colors] colors. */
-fun confetti(colors: Int, random: Random): List<Confetti> = List(CONFETTI_COUNT) {
+/** [count] pieces of confetti in [colors] colors. */
+fun confetti(count: Int, colors: Int, random: Random): List<Confetti> = List(count) {
     Confetti(
         across = random.nextFloat(),
         delayMs = random.nextInt(CONFETTI_SPREAD_MS),

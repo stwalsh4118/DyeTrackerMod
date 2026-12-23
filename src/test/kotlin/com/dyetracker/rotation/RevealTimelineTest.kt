@@ -75,6 +75,30 @@ class RevealTimelineTest {
     }
 
     @Test
+    fun `the last to stop is in the middle row`() {
+        val boosts = mapOf("midnight" to 3)
+        fun rows(vararg dyes: String) =
+            assertNotNull(RevealTimeline.of(DyeRotation(dyes.toList(), boosts = boosts), pool)).let { it.reels.indices.map(it::row) }
+        assertEquals(listOf(0, 2, 1), timeline().let { it.reels.indices.map(it::row) })
+        assertEquals(listOf(0), rows("midnight"))
+        assertEquals(listOf(0, 1), rows("jade", "midnight"))
+        assertEquals(listOf(0, 1, 3, 2), rows("jade", "mango", "pelt", "midnight"))
+    }
+
+    @Test
+    fun `the reels stop on the beats of the tension track`() {
+        assertEquals(listOf(4_000L, 5_600L, 8_800L), timeline().reels.map { it.stopMs })
+    }
+
+    @Test
+    fun `dyes the player wants land bigger, and a wanted 3x is the jackpot`() {
+        fun hits(vararg wanted: String) =
+            assertNotNull(RevealTimeline.of(rotation, pool, wanted = wanted.toSet())).reels.map { it.prize.hit }
+        assertEquals(listOf(RevealHit.NORMAL, RevealHit.NORMAL, RevealHit.TOP), hits("jade"))
+        assertEquals(listOf(RevealHit.NORMAL, RevealHit.WANTED, RevealHit.JACKPOT), hits("celeste", "midnight"))
+    }
+
+    @Test
     fun `sounds follow the reels, and a skip sounds only the last one`() {
         val timeline = timeline()
         assertTrue(timeline.ticked(0, 200))
@@ -127,6 +151,8 @@ class RevealTimelineTest {
 
     @Test
     fun `the reveal is on for config files from before it`() {
-        assertTrue(Json.decodeFromString<ModConfig>("{}").rotationRevealEnabled)
+        val config = Json.decodeFromString<ModConfig>("{}")
+        assertTrue(config.rotationRevealEnabled)
+        assertTrue(config.wantedDyes.isEmpty())
     }
 }

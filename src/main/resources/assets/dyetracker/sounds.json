@@ -1,0 +1,66 @@
+{
+  "reveal.tension": {
+    "sounds": [
+      {
+        "name": "dyetracker:reveal/tension",
+        "preload": true
+      }
+    ]
+  },
+  "reveal.tick": {
+    "sounds": [
+      {
+        "name": "dyetracker:reveal/tick",
+        "preload": true
+      }
+    ]
+  },
+  "reveal.heartbeat": {
+    "sounds": [
+      {
+        "name": "dyetracker:reveal/heartbeat",
+        "preload": true
+      }
+    ]
+  },
+  "reveal.hit_1": {
+    "sounds": [
+      {
+        "name": "dyetracker:reveal/hit_1",
+        "preload": true
+      }
+    ]
+  },
+  "reveal.hit_2": {
+    "sounds": [
+      {
+        "name": "dyetracker:reveal/hit_2",
+        "preload": true
+      }
+    ]
+  },
+  "reveal.hit_wanted": {
+    "sounds": [
+      {
+        "name": "dyetracker:reveal/hit_wanted",
+        "preload": true
+      }
+    ]
+  },
+  "reveal.hit_top": {
+    "sounds": [
+      {
+        "name": "dyetracker:reveal/hit_top",
+        "preload": true
+      }
+    ]
+  },
+  "reveal.hit_jackpot": {
+    "sounds": [
+      {
+        "name": "dyetracker:reveal/hit_jackpot",
+        "preload": true
+      }
+    ]
+  }
+}

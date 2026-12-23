@@ -23,6 +23,9 @@ private const val COVER_TIMEOUT_MS = 2_000L
 /** A menu opened again this soon after closing (Hypixel resends it, or the window was resized) keeps the reveal. */
 private const val REOPEN_MS = 1_000L
 
+/** The sounds stop this soon after the menu closed; a menu that is only resent is back before that. */
+private const val SILENCE_AFTER_MS = 250L
+
 /**
  * Plays the case-opening reveal (PBI 95) over Vincent's "Dyes" menu the first time the player opens
  * it after the rotation changed. The menu stays open underneath; it is covered from its first frame
@@ -47,7 +50,15 @@ object RotationReveal {
         ItemTooltipCallback.EVENT.register { _, _, _, lines -> if (isShowing()) lines.clear() }
         ClientTickEvents.END_CLIENT_TICK.register { client ->
             if (replayRequest.consume()) replay(client)
+            silenceWhenGone()
         }
+    }
+
+    /** Stops the reveal's sounds once it is over or its menu closed. */
+    private fun silenceWhenGone() {
+        val running = view ?: return
+        val nowMs = Util.getMillis()
+        if (running.isOver(nowMs) || (screen == null && nowMs - closedAtMs > SILENCE_AFTER_MS)) running.silence()
     }
 
     /** Vincent's "Dyes" menu opened, or was laid out again after a resize. */
@@ -79,7 +90,7 @@ object RotationReveal {
     fun onMenuRead(rotation: DyeRotation, isNew: Boolean) {
         coveredUntilMs = 0L
         if (isNew && screen != null && ConfigManager.isRotationRevealEnabled()) {
-            view = RevealView.start(rotation, Util.getMillis())
+            view = RevealView.start(rotation, ConfigManager.wantedDyes(), Util.getMillis())
         }
     }
 
@@ -92,7 +103,7 @@ object RotationReveal {
 
     private fun replay(client: Minecraft) {
         val rotation = ConfigManager.getDyeRotation() ?: return
-        RevealView.start(rotation, Util.getMillis())?.let { client.showScreen(RevealScreen(it)) }
+        RevealView.start(rotation, ConfigManager.wantedDyes(), Util.getMillis())?.let { client.showScreen(RevealScreen(it)) }
     }
 
     private fun isShowing(): Boolean =
@@ -114,6 +125,7 @@ object RotationReveal {
     }
 
     private fun reset() {
+        view?.silence()
         view = null
         coveredUntilMs = 0L
     }
@@ -123,6 +135,11 @@ object RotationReveal {
 private class RevealScreen(private val view: RevealView) : Screen(Component.literal("Rotation reveal")) {
 
     override fun isPauseScreen(): Boolean = false
+
+    override fun removed() {
+        view.silence()
+        super.removed()
+    }
 
     override fun tick() {
         super.tick()

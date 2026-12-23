@@ -249,6 +249,20 @@ object ConfigManager {
         update { it.copy(rotationRevealEnabled = enabled) }
     }
 
+    /** The dyes the player wants, which land bigger in the rotation reveal (PBI 95). */
+    fun wantedDyes(): Set<String> = config.wantedDyes
+
+    /** Add [dyeId] to the wanted dyes, or take it off when it is one, and persist it; returns whether it is wanted now. */
+    fun toggleWantedDye(dyeId: String): Boolean {
+        update { it.copy(wantedDyes = if (dyeId in it.wantedDyes) it.wantedDyes - dyeId else it.wantedDyes + dyeId) }
+        return dyeId in config.wantedDyes
+    }
+
+    /** Want no dyes, and persist it. */
+    fun clearWantedDyes() {
+        update { it.copy(wantedDyes = emptySet()) }
+    }
+
     /**
      * Whether Discord Rich Presence is on (PBI 77). Read by the presence worker each tick.
      */

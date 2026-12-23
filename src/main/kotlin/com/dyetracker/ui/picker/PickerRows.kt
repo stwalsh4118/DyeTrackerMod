@@ -11,12 +11,11 @@ data class PickerRows(val rows: List<DyeOption>, val more: Int)
 
 /**
  * The dye picker's rows for [query] ([DyeCatalog.filter] over [options]): at most [visible]
- * matches, the [current] pick (a dye id; blank for none) first when it matches, then the rest in
- * the order of [options].
+ * matches, the [picked] dyes first, then the rest, each in the order of [options].
  */
-fun pickerRows(query: String, current: String, visible: Int, options: List<DyeOption> = DyeCatalog.all): PickerRows {
+fun pickerRows(query: String, picked: Set<String>, visible: Int, options: List<DyeOption> = DyeCatalog.all): PickerRows {
     val matches = DyeCatalog.filter(query, options)
-    val (picked, others) = matches.partition { it.dyeId == current }
-    val rows = (picked + others).take(visible)
+    val (first, others) = matches.partition { it.dyeId in picked }
+    val rows = (first + others).take(visible)
     return PickerRows(rows, matches.size - rows.size)
 }

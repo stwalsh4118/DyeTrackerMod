@@ -15,12 +15,12 @@ import kotlin.random.Random
 private const val SKYBLOCK_EPOCH_MS = 1_560_275_700_000L
 private const val SKYBLOCK_YEAR_MS = 446_400_000L
 
-/** How long the first reel spins, and how much longer each next one does. */
+/** How long the first reel spins, and how much longer each next one does. The tension track is timed to these, for up to three reels. */
 private const val FIRST_SPIN_MS = 4_000L
 private const val SPIN_STAGGER_MS = 1_600L
 
 /** How much longer a 3x dye's reel keeps the player waiting. */
-private const val EXTRA_3X_MS = 1_400L
+private const val EXTRA_3X_MS = 1_600L
 
 /** Tiles the first reel travels, and how many more each next one does. */
 private const val FIRST_TRAVEL_TILES = 34
@@ -39,13 +39,23 @@ private const val SETTLE_MS = 250L
 
 /** How long the finished reveal stays up when the player doesn't click, then goes dark, then fades from the menu. */
 private const val RESULT_HOLD_MS = 6_000L
+private const val JACKPOT_HOLD_MS = 9_000L
 private const val DARKEN_MS = 250L
 private const val FADE_MS = 300L
 
 private const val NO_BOOST = 1
 
-/** A dye in the rotation and its [boost], `1` when it has none. */
-data class RevealPrize(val dyeId: String, val boost: Int)
+/** How big a landing is: a dye the player wants lands bigger than any other 2x one, a 3x bigger still, and a wanted 3x biggest. */
+enum class RevealHit { NORMAL, WANTED, TOP, JACKPOT }
+
+/** A dye in the rotation, its [boost], `1` when it has none, and whether the player [wanted] it. */
+data class RevealPrize(val dyeId: String, val boost: Int, val wanted: Boolean = false) {
+    val hit: RevealHit
+        get() = when {
+            boost >= BOOST_3X_MULTIPLIER -> if (wanted) RevealHit.JACKPOT else RevealHit.TOP
+            else -> if (wanted) RevealHit.WANTED else RevealHit.NORMAL
+        }
+}
 
 /** One reel: the [tiles] that pass by, the [winner]'s index in them, how far off it stops and when. */
 class RevealReel(
@@ -71,7 +81,7 @@ class RevealReel(
     val is3x: Boolean get() = prize.boost >= BOOST_3X_MULTIPLIER
 }
 
-/** The [reels] of one reveal, top to bottom, and its timing. */
+/** The [reels] of one reveal, in the order they stop, and its timing. */
 class RevealTimeline(val reels: List<RevealReel>) {
 
     private val lastStopMs: Long get() = reels.maxOf { it.stopMs }
@@ -80,7 +90,17 @@ class RevealTimeline(val reels: List<RevealReel>) {
     val resultMs: Long = lastStopMs + SETTLE_MS
 
     /** When the reveal starts to close, by itself. */
-    val fadeMs: Long = resultMs + RESULT_HOLD_MS
+    val fadeMs: Long = resultMs + if (reels.any { it.prize.hit == RevealHit.JACKPOT }) JACKPOT_HOLD_MS else RESULT_HOLD_MS
+
+    /** Which strip from the top reel [index] is: the last to stop is in the middle, the others around it. */
+    fun row(index: Int): Int {
+        val middle = reels.size / 2
+        return when {
+            index == reels.lastIndex -> middle
+            index < middle -> index
+            else -> index + 1
+        }
+    }
 
     /** When the reveal is gone. */
     val endMs: Long = fadeMs + DARKEN_MS + FADE_MS
@@ -110,12 +130,15 @@ class RevealTimeline(val reels: List<RevealReel>) {
     companion object {
         /**
          * The reveal of [rotation], its highest boost last, or `null` when it has no dyes. The
-         * tiles passing by are random dyes from [pool], never the same one twice in a row.
+         * tiles passing by are random dyes from [pool], never the same one twice in a row. The
+         * player wants the dyes in [wanted].
          */
-        fun of(rotation: DyeRotation, pool: List<String>, random: Random = Random.Default): RevealTimeline? {
+        fun of(
+            rotation: DyeRotation, pool: List<String>, random: Random = Random.Default, wanted: Set<String> = emptySet(),
+        ): RevealTimeline? {
             if (rotation.isEmpty()) return null
             val prizes = rotation.dyeIds
-                .map { RevealPrize(it, rotation.boosts?.get(it) ?: NO_BOOST) }
+                .map { RevealPrize(it, rotation.boosts?.get(it) ?: NO_BOOST, it in wanted) }
                 .sortedBy { it.boost }
             return RevealTimeline(prizes.mapIndexed { index, prize -> reel(index, prize, pool, random) })
         }

@@ -102,6 +102,7 @@ Open the menu with `/dyetracker`, or bind a key to **Open DyeTracker Menu** in *
 - Switch between your SkyBlock profiles with the profile switcher.
 - Filter by category and change the sort order (progress or name).
 - Click a dye to pin it to your HUD as a progress widget.
+- Right-click a dye to put it on your **wanted list** (★). A wanted dye lands bigger in the rotation reveal, and a wanted 3x dye is a jackpot. You can also pick them in the Settings tab.
 - Dyes you've obtained show an **OBTAINED** badge, and the top bar shows how many of the dyes you've obtained (see the Collection tab).
 
 **Collection tab**

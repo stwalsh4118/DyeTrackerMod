@@ -188,7 +188,7 @@ class ThemeScreen(private val parent: Screen?) : Screen(Component.literal(TITLE)
                 parent = this,
                 title = DYE_PICKER_TITLE,
                 options = themeDyeOptions(),
-                current = { ThemePresets.dyeIdOf(ConfigManager.themeKey()) ?: "" },
+                picked = { setOfNotNull(ThemePresets.dyeIdOf(ConfigManager.themeKey())) },
                 onPick = {
                     ConfigManager.setThemeKey(ThemePresets.dyeKey(it))
                     boxText.clear()

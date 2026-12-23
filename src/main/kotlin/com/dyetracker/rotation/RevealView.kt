@@ -10,10 +10,7 @@ import com.dyetracker.ui.theme.DyeThemeColors
 import com.dyetracker.ui.theme.UiTheme
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import net.minecraft.resources.Identifier
-import net.minecraft.sounds.SoundEvent
-import net.minecraft.sounds.SoundEvents
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -95,9 +92,16 @@ private val BURST_CORE_LAYER = BurstLayer(radius = 0.3f, alpha = 0.6f, turnMs = 
 private const val BURST_DYE_LIGHTEN = 0.1f
 private const val BURST_CORE_LIGHTEN = 0.5f
 
-/** Any other dye gets a small one in its own color, for this long. */
+/** One the player wants adds a third large layer, and jumps with every blow of it. */
+private val BURST_JACKPOT_LAYER = BurstLayer(radius = 1.3f, alpha = 0.6f, turnMs = 11_000f)
+private const val BURST_JACKPOT_JUMP = 0.3f
+private const val BURST_JUMP_MS = 450L
+
+/** Any other dye gets a small one in its own color, for this long; a larger one when the player wants it. */
 private val BURST_SMALL_LAYER = BurstLayer(radius = 0.38f, alpha = 0.9f, turnMs = 12_000f)
 private const val BURST_SMALL_MS = 1_300L
+private val BURST_WANTED_LAYER = BurstLayer(radius = 0.62f, alpha = 0.9f, turnMs = 9_000f)
+private const val BURST_WANTED_MS = 2_000L
 
 /** How strong the starbursts are for players who hide lightning flashes. */
 private const val BURST_SOFT = 0.35f
@@ -114,22 +118,18 @@ private const val CONFETTI_WIDTH = 4
 private const val CONFETTI_HEIGHT = 2
 private const val CONFETTI_ALPHA = 0.9f
 
-private const val TICK_VOLUME = 0.3f
-private const val HEARTBEAT_VOLUME = 0.8f
-private const val HEARTBEAT_PITCH = 0.6f
-private const val STOP_VOLUME = 0.6f
-private const val BLAST_VOLUME = 0.5f
+/** Marks the dyes the player wants, on the tiles passing by and on the names. */
+private const val WANTED_MARK = "★"
+private const val WANTED_MARK_INSET = 4
 
-/** Ticks rise from this pitch by this much as the reel nearest its end slows down. */
-private const val TICK_LOW_PITCH = 0.7f
-private const val TICK_PITCH_RISE = 1f
+/** The heading of a 3x dye the player wants, this many times as large when there is room above the strips. */
+private const val JACKPOT_TITLE = "$WANTED_MARK JACKPOT $WANTED_MARK"
+private const val JACKPOT_SCALE = 3f
+private const val JACKPOT_SMALL_SCALE = 2f
+private const val JACKPOT_ROOM = 52
 
-/** Each landing sounds this much higher than the one before. */
-private const val STOP_LOW_PITCH = 0.9f
-private const val STOP_PITCH_RISE = 0.2f
-
-/** The crackle that follows a 3x dye's blast. */
-private const val TWINKLE_DELAY_MS = 550L
+/** The 3x dye's strip is lit gold from the start. */
+private const val GOLD_STRIP_ALPHA = 0.1f
 
 /** The height of each of [count] strips on a screen [screenHeight] tall. */
 internal fun stripHeight(count: Int, screenHeight: Int): Int =
@@ -158,19 +158,30 @@ internal fun drawRevealCover(context: GuiGraphicsExtractor, width: Int, height: 
 
 /**
  * One running reveal of [rotation] (PBI 95), from [startMs]: draws the case-opening reels over the
- * whole screen, plays their sounds and takes clicks. Client thread only.
+ * whole screen, plays its sounds and takes clicks. The player wants the dyes in [wanted]. Client
+ * thread only.
  */
 class RevealView private constructor(
     private val rotation: DyeRotation,
     private val timeline: RevealTimeline,
+    private val wanted: Set<String>,
     private val startMs: Long,
 ) {
     /** What clicks have skipped so far. */
     private var skippedMs = 0L
     private var lastElapsedMs = 0L
 
-    private val sparks = timeline.reels.map { sparks(it.is3x, Random.Default) }
-    private val confetti = confetti(timeline.reels.size, Random.Default)
+    private val sounds = RevealSounds(timeline)
+
+    /** Per reel, the sparks of each blow of its landing. */
+    private val sparks = timeline.reels.map { reel ->
+        val force = reel.prize.hit.force
+        force.blowsMs.map { sparks(force, Random.Default) }
+    }
+    private val confetti = timeline.reels.map {
+        // One color more than there are dyes: gold.
+        confetti(it.prize.hit.force.confetti, timeline.reels.size + 1, Random.Default)
+    }
 
     private fun elapsed(nowMs: Long): Long = nowMs - startMs + skippedMs
 
@@ -182,9 +193,12 @@ class RevealView private constructor(
         if (elapsed >= CLICK_GRACE_MS) skippedMs += timeline.skipFrom(elapsed) - elapsed
     }
 
+    /** The screen under the reveal closed: stop its sounds. */
+    fun silence() = sounds.stop()
+
     fun draw(context: GuiGraphicsExtractor, width: Int, height: Int, nowMs: Long) {
         val elapsed = elapsed(nowMs)
-        playSounds(lastElapsedMs, elapsed)
+        sounds.play(lastElapsedMs, elapsed)
         lastElapsedMs = elapsed
 
         drawRevealCover(context, width, height, timeline.cover(elapsed))
@@ -218,7 +232,8 @@ class RevealView private constructor(
         val free = height - HEADER_HEIGHT - HINT_HEIGHT - rowHeight * count
         val top = HEADER_HEIGHT + (free / 2).coerceAtLeast(0)
         val centreX = width / 2f
-        val centreY = { index: Int -> top + index * rowHeight + stripHeight / 2f }
+        val rowTop = { index: Int -> top + timeline.row(index) * rowHeight }
+        val centreY = { index: Int -> rowTop(index) + stripHeight / 2f }
 
         // The strip about to stop is drawn last, over its neighbours as it grows.
         val tensions = timeline.reels.map { tension(it, elapsed) }
@@ -226,8 +241,8 @@ class RevealView private constructor(
             val reel = timeline.reels[index]
             val dim = TENSION_DIM * (tensions.filterIndexed { other, _ -> other != index }.maxOrNull() ?: 0f)
             val zoom = 1f + tensions[index] * if (reel.is3x) TENSION_3X_ZOOM else TENSION_ZOOM
-            val side = if (index % 2 == 0) -1 else 1
-            at(context, centreX + side * introOffset(index, elapsed) * width, centreY(index), zoom) {
+            val side = if (timeline.row(index) % 2 == 0) -1 else 1
+            at(context, centreX + side * introOffset(timeline.row(index), elapsed) * width, centreY(index), zoom) {
                 drawStrip(context, reel, stripWidth, stripHeight, elapsed, dim, flashes)
             }
         }
@@ -242,30 +257,41 @@ class RevealView private constructor(
                 context, reel, centreX, centreY(index), diagonal, elapsed - reel.stopMs, if (flashes) 1f else BURST_SOFT,
             )
         }
-        val heading = rotation.skyblockYear?.let { "$TITLE · Year $it" } ?: TITLE
-        onPlate(context, heading, width, SIDE_MARGIN, UiTheme.Colors.TEXT_PRIMARY)
+        val jackpot = landed.firstOrNull { it.value.prize.hit == RevealHit.JACKPOT }?.value
+        if (jackpot != null) {
+            val large = if (top >= JACKPOT_ROOM) JACKPOT_SCALE else JACKPOT_SMALL_SCALE
+            val slam = impact(RevealHit.JACKPOT.sinceBlow(elapsed - jackpot.stopMs), NAME_PUNCH_MS).pow(2)
+            at(context, centreX, top / 2f, large * (1f + (NAME_PUNCH_SCALE - 1f) * slam)) {
+                onPlate(context, JACKPOT_TITLE, 0, -font.lineHeight / 2, boostColor(BOOST_3X_MULTIPLIER))
+            }
+        } else {
+            val heading = rotation.skyblockYear?.let { "$TITLE · Year $it" } ?: TITLE
+            onPlate(context, heading, width, SIDE_MARGIN, UiTheme.Colors.TEXT_PRIMARY)
+        }
 
         // A reel may still be sliding its last bit onto the winner.
         val winnerX = { reel: RevealReel -> centreX + (reel.winner - reel.position(elapsed)) * stripHeight }
         for ((index, reel) in landed) {
-            val since = elapsed - reel.stopMs
+            val since = reel.prize.hit.sinceBlow(elapsed - reel.stopMs)
             at(context, winnerX(reel), centreY(index), 1f) { drawRing(context, reel, stripHeight, since) }
             at(context, winnerX(reel), centreY(index), winnerScale(since)) { drawGlow(context, reel, stripHeight) }
         }
         for ((index, reel) in landed) {
-            at(context, winnerX(reel), centreY(index), winnerScale(elapsed - reel.stopMs)) {
+            at(context, winnerX(reel), centreY(index), winnerScale(reel.prize.hit.sinceBlow(elapsed - reel.stopMs))) {
                 drawWinner(context, reel, stripHeight)
             }
         }
-        for ((index, reel) in landed) {
-            val boost = if (reel.prize.boost > 1) " · ${reel.prize.boost}x" else ""
-            val nameY = top + index * rowHeight + stripHeight + NAME_GAP + font.lineHeight / 2f
-            val scale = 1f + (NAME_PUNCH_SCALE - 1f) * impact(elapsed - reel.stopMs, NAME_PUNCH_MS).pow(2)
-            at(context, centreX, nameY, scale) {
-                onPlate(
-                    context, DyeCatalog.displayNameOr(reel.prize.dyeId) + boost, 0, -font.lineHeight / 2,
-                    boostColor(reel.prize.boost),
-                )
+        timeline.reels.forEachIndexed { index, reel ->
+            // Until it lands a reel only says what it is for.
+            val boost = if (reel.prize.boost > 1) "${reel.prize.boost}x" else ""
+            val stopped = reel.stopped(elapsed)
+            if (!stopped && boost.isEmpty()) return@forEachIndexed
+            val name = listOf(DyeCatalog.displayNameOr(reel.prize.dyeId), boost).filter { it.isNotEmpty() }.joinToString(" · ")
+            val text = if (!stopped) boost else if (reel.prize.wanted) "$WANTED_MARK $name $WANTED_MARK" else name
+            val nameY = rowTop(index) + stripHeight + NAME_GAP + font.lineHeight / 2f
+            val punch = if (stopped) impact(reel.prize.hit.sinceBlow(elapsed - reel.stopMs), NAME_PUNCH_MS).pow(2) else 0f
+            at(context, centreX, nameY, 1f + (NAME_PUNCH_SCALE - 1f) * punch) {
+                onPlate(context, text, 0, -font.lineHeight / 2, boostColor(reel.prize.boost))
             }
         }
         val hint = if (elapsed < timeline.resultMs) SKIP_HINT else CLOSE_HINT
@@ -274,8 +300,15 @@ class RevealView private constructor(
         context.nextStratum()
         for ((index, reel) in landed) {
             val since = elapsed - reel.stopMs
-            drawSparks(context, sparks[index], dyeColor(reel.prize.dyeId), centreX, centreY(index), since)
-            if (reel.is3x) drawConfetti(context, width, height, since, landed.map { dyeColor(it.value.prize.dyeId) })
+            reel.prize.hit.force.blowsMs.forEachIndexed { blow, atMs ->
+                if (since >= atMs) {
+                    drawSparks(
+                        context, sparks[index][blow], dyeColor(reel.prize.dyeId), centreX, centreY(index), since - atMs,
+                    )
+                }
+            }
+            val colors = landed.map { dyeColor(it.value.prize.dyeId) } + boostColor(BOOST_3X_MULTIPLIER)
+            drawConfetti(context, confetti[index], width, height, since, colors)
         }
     }
 
@@ -291,7 +324,8 @@ class RevealView private constructor(
 
     private fun drawTint(context: GuiGraphicsExtractor, width: Int, height: Int, elapsed: Long) {
         for (reel in timeline.reels) {
-            val tint = (if (reel.is3x) TINT_3X_ALPHA else TINT_ALPHA) * impact(elapsed - reel.stopMs, TINT_MS).pow(2)
+            val tint = (if (reel.is3x) TINT_3X_ALPHA else TINT_ALPHA) *
+                impact(reel.prize.hit.sinceBlow(elapsed - reel.stopMs), TINT_MS).pow(2)
             if (tint > 0f) UiDraw.fillRect(context, 0, 0, width, height, argb(dyeColor(reel.prize.dyeId), tint))
         }
     }
@@ -301,11 +335,22 @@ class RevealView private constructor(
         strength: Float,
     ) {
         val color = dyeColor(reel.prize.dyeId)
+        val wanted = reel.prize.wanted
         if (reel.is3x) {
             val boost = boostColor(reel.prize.boost)
+            if (wanted) {
+                val jump = BURST_JACKPOT_JUMP * impact(RevealHit.JACKPOT.sinceBlow(since), BURST_JUMP_MS).pow(2)
+                drawBurstLayer(
+                    context, BURST_JACKPOT_LAYER, lighten(boost, BURST_CORE_LIGHTEN), strength, x, y, diagonal, since, 1f + jump,
+                )
+            }
             drawBurstLayer(context, BURST_BOOST_LAYER, boost, strength, x, y, diagonal, since)
             drawBurstLayer(context, BURST_DYE_LAYER, lighten(color, BURST_DYE_LIGHTEN), strength, x, y, diagonal, since)
             drawBurstLayer(context, BURST_CORE_LAYER, lighten(boost, BURST_CORE_LIGHTEN), strength, x, y, diagonal, since)
+        } else if (wanted) {
+            drawBurstLayer(
+                context, BURST_WANTED_LAYER, color, strength * impact(since, BURST_WANTED_MS), x, y, diagonal, since,
+            )
         } else {
             drawBurstLayer(context, BURST_SMALL_LAYER, color, strength * impact(since, BURST_SMALL_MS), x, y, diagonal, since)
         }
@@ -313,11 +358,11 @@ class RevealView private constructor(
 
     private fun drawBurstLayer(
         context: GuiGraphicsExtractor, layer: BurstLayer, color: Int, fade: Float, x: Float, y: Float,
-        diagonal: Float, since: Long,
+        diagonal: Float, since: Long, size: Float = 1f,
     ) {
         if (fade <= 0f) return
         val radius = (layer.radius * diagonal).roundToInt()
-        at(context, x, y, burstScale(since)) {
+        at(context, x, y, burstScale(since) * size) {
             context.pose().rotate(since / layer.turnMs * 2 * PI.toFloat())
             UiDraw.blitStretched(
                 context, STARBURST, -radius, -radius, 2 * radius, 2 * radius, STARBURST_PX, STARBURST_PX,
@@ -338,6 +383,7 @@ class RevealView private constructor(
         val reach = width / 2f / height + 1
 
         UiDraw.fillRect(context, left, y, width, height, UiTheme.Colors.CARD_BACKGROUND)
+        if (reel.is3x) UiDraw.fillRect(context, left, y, width, height, argb(boostColor(reel.prize.boost), GOLD_STRIP_ALPHA))
         // One pixel more: the scissor rounds down when the strip is zoomed or shaken.
         context.enableScissor(left, y, left + width + 1, y + height + 1)
         val pose = context.pose()
@@ -357,7 +403,14 @@ class RevealView private constructor(
         if (flashes && flash > 0f) UiDraw.fillRect(context, left, y, width, height, argb(WHITE_RGB, flash))
         context.disableScissor()
 
-        UiDraw.strokeRect(context, left - 1, y - 1, width + 2, height + 2, UiTheme.Colors.CARD_BORDER)
+        if (reel.is3x) {
+            UiDraw.strokeRect(
+                context, left - MARKER_WIDTH, y - MARKER_WIDTH, width + 2 * MARKER_WIDTH, height + 2 * MARKER_WIDTH,
+                boostColor(reel.prize.boost), MARKER_WIDTH,
+            )
+        } else {
+            UiDraw.strokeRect(context, left - 1, y - 1, width + 2, height + 2, UiTheme.Colors.CARD_BORDER)
+        }
         if (!stopped) drawMarker(context, position, y, height)
     }
 
@@ -414,7 +467,7 @@ class RevealView private constructor(
     }
 
     private fun drawConfetti(
-        context: GuiGraphicsExtractor, width: Int, height: Int, since: Long, colors: List<Int>,
+        context: GuiGraphicsExtractor, confetti: List<Confetti>, width: Int, height: Int, since: Long, colors: List<Int>,
     ) {
         val pose = context.pose()
         for (piece in confetti) {
@@ -449,6 +502,11 @@ class RevealView private constructor(
                 ImageTextureManager.widthOf(imageId), ImageTextureManager.heightOf(imageId),
             )
         }
+        if (dyeId in wanted) {
+            UiDraw.drawText(
+                context, Minecraft.getInstance().font, WANTED_MARK, WANTED_MARK_INSET, WANTED_MARK_INSET, MARKER_ARGB,
+            )
+        }
         if (dimmed) UiDraw.fillRect(context, 0, 0, size, size, UiTheme.Colors.HIDDEN_DIM)
     }
 
@@ -474,39 +532,10 @@ class RevealView private constructor(
         )
     }
 
-    private fun playSounds(fromMs: Long, toMs: Long) {
-        val stopped = timeline.stoppedBetween(fromMs, toMs)
-        if (stopped != null) {
-            val rise = STOP_LOW_PITCH + STOP_PITCH_RISE * timeline.reels.indexOf(stopped)
-            if (stopped.is3x) {
-                play(SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, 1f, BLAST_VOLUME)
-                play(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f, STOP_VOLUME)
-            } else {
-                play(SoundEvents.FIREWORK_ROCKET_BLAST, rise, BLAST_VOLUME)
-                play(SoundEvents.PLAYER_LEVELUP, rise, STOP_VOLUME)
-            }
-            return
-        }
-        if (timeline.ticked(fromMs, toMs)) {
-            val next = timeline.reels.first { !it.stopped(fromMs) }
-            val progress = (toMs.toFloat() / next.stopMs).coerceAtMost(1f)
-            play(SoundEvents.NOTE_BLOCK_HAT.value(), TICK_LOW_PITCH + TICK_PITCH_RISE * progress, TICK_VOLUME)
-        }
-        if (heartbeatBetween(timeline.reels, fromMs, toMs)) {
-            play(SoundEvents.NOTE_BLOCK_BASEDRUM.value(), HEARTBEAT_PITCH, HEARTBEAT_VOLUME)
-        }
-        if (timeline.reels.any { it.is3x && it.stopMs + TWINKLE_DELAY_MS in fromMs + 1..toMs }) {
-            play(SoundEvents.FIREWORK_ROCKET_TWINKLE, 1f, BLAST_VOLUME)
-        }
-    }
-
-    private fun play(sound: SoundEvent, pitch: Float, volume: Float) {
-        Minecraft.getInstance().soundManager.play(SimpleSoundInstance.forUI(sound, pitch, volume))
-    }
-
     companion object {
-        /** Start revealing [rotation] at [nowMs]; `null` when it has no dyes. */
-        fun start(rotation: DyeRotation, nowMs: Long): RevealView? =
-            RevealTimeline.of(rotation, DyeThemeColors.COLORS.keys.toList())?.let { RevealView(rotation, it, nowMs) }
+        /** Start revealing [rotation] at [nowMs] to a player who wants the dyes in [wanted]; `null` when it has no dyes. */
+        fun start(rotation: DyeRotation, wanted: Set<String>, nowMs: Long): RevealView? =
+            RevealTimeline.of(rotation, DyeThemeColors.COLORS.keys.toList(), wanted = wanted)
+                ?.let { RevealView(rotation, it, wanted, nowMs) }
     }
 }

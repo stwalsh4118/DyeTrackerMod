@@ -13,22 +13,24 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 
 /**
- * Picks one dye out of [options] (PBI 77, generalized in PBI 81): a search field over a fixed pool
- * of [PICKER_VISIBLE_ROWS] dye-row buttons ([pickerRows], the [current] pick marked and listed
+ * Picks dyes out of [options] (PBI 77, generalized in PBI 81 and 95): a search field over a fixed pool
+ * of [PICKER_VISIBLE_ROWS] dye-row buttons ([pickerRows], the [picked] dyes marked and listed
  * first), a `+N more` line when more dyes match, and Clear / Done buttons; Clear is there only
  * when [onClear] is given. Picking a dye calls [onPick] with its id, Clear calls [onClear]; Done
- * or Esc changes nothing. All of them go back to [parent].
+ * or Esc changes nothing. All of them go back to [parent], except that with [pickMany] picking a dye
+ * stays, for the next one.
  *
  * @param title shown at the top of the panel.
- * @param current the current pick's dye id, blank for none; read each time the rows refresh.
+ * @param picked the picked dyes' ids; read each time the rows refresh.
  */
 class DyePickerScreen(
     private val parent: Screen?,
     title: String,
     private val options: List<DyeOption>,
-    private val current: () -> String,
+    private val picked: () -> Set<String>,
     private val onPick: (String) -> Unit,
     private val onClear: (() -> Unit)?,
+    private val pickMany: Boolean = false,
 ) : Screen(Component.literal(title)) {
 
     /** The panel's title text. */
@@ -42,6 +44,9 @@ class DyePickerScreen(
     /** The rows the buttons show, as of the last [refreshRows]. */
     private var shown = PickerRows(emptyList(), 0)
 
+    /** The dyes listed first: those picked when the list was last built, so a row stays put as it is clicked. */
+    private var listedFirst: Set<String> = emptySet()
+
     override fun init() {
         super.init()
         val left = panelLeft() + PANEL_PADDING_PX
@@ -53,7 +58,7 @@ class DyePickerScreen(
         search.setValue(query)
         search.setResponder { value ->
             query = value
-            refreshRows()
+            rebuildRows()
         }
         addRenderableWidget(search)
         setInitialFocus(search)
@@ -80,29 +85,34 @@ class DyePickerScreen(
                 .build(),
         )
 
+        rebuildRows()
+    }
+
+    private fun rebuildRows() {
+        listedFirst = picked()
         refreshRows()
     }
 
-    /** Recompute [shown] for [query] and the current pick, and repaint the row-button pool. */
+    /** Recompute [shown] for [query], and repaint the row-button pool with the picked dyes marked. */
     private fun refreshRows() {
-        val picked = current()
-        shown = pickerRows(query, picked, PICKER_VISIBLE_ROWS, options)
+        val marked = picked()
+        shown = pickerRows(query, listedFirst, PICKER_VISIBLE_ROWS, options)
         for ((index, button) in rowButtons.withIndex()) {
             val option = shown.rows.getOrNull(index)
             button.visible = option != null
             button.active = option != null
             if (option != null) {
-                val marker = if (option.dyeId == picked) PICKED_PREFIX else UNPICKED_PREFIX
+                val marker = if (option.dyeId in marked) PICKED_PREFIX else UNPICKED_PREFIX
                 button.message = Component.literal(marker + option.displayName)
             }
         }
     }
 
-    /** Hand row [index]'s dye to [onPick] and go back. */
+    /** Hand row [index]'s dye to [onPick] and go back, or stay with [pickMany]. */
     private fun pick(index: Int) {
         val option = shown.rows.getOrNull(index) ?: return
         onPick(option.dyeId)
-        onClose()
+        if (pickMany) refreshRows() else onClose()
     }
 
     /** Run [clearPick] and go back. */
@@ -163,10 +173,10 @@ class DyePickerScreen(
         const val CLEAR_LABEL = "Clear"
         const val DONE_LABEL = "Done"
 
-        /** Before the current pick's name in its row. */
+        /** Before a picked dye's name in its row. */
         const val PICKED_PREFIX = "✔ "
 
-        /** Before every other row's name, so the names line up with the pick's. */
+        /** Before every other row's name, so the names line up with the picked ones. */
         const val UNPICKED_PREFIX = "  "
 
         /** After the count of matches beyond the shown rows: `+52 more`. */

@@ -100,7 +100,8 @@ import kotlin.math.roundToInt
  *
  * Clicking a dye card pins that dye, for the profile shown, as a HUD dye progress widget
  * ([pinDecision]); a short message at the bottom says what happened, and the hovered card hints
- * whether a click would pin it.
+ * whether a click would pin it. Right-clicking a card puts its dye on the wanted list, or takes it
+ * off ([toggleWanted]); a wanted dye's name is gold with a star.
  *
  * The header's tab pills switch between the Dyes tab (all of the above), the Collection tab, the
  * Achievements tab, the History tab, the Sessions tab and the Settings tab. The Collection tab keeps the profile strip and shows which of the Dyes tab's
@@ -138,7 +139,7 @@ import kotlin.math.roundToInt
  * presence and its hunt dye, Spotify, YouTube, the theme, the layout editor), each control calling
  * what its `/dyetracker` command calls. Settings state is read fresh every frame, so a change made
  * by a command meanwhile shows at once. The panel scrolls when its rows don't fit ([settingsScroll]).
- * The Discord hunt row opens a [DyePickerScreen], the Theme row a [ThemeScreen], the YouTube player
+ * The Discord hunt and Wanted dyes rows open a [DyePickerScreen], the Theme row a [ThemeScreen], the YouTube player
  * row the YouTube control screen, and the YouTube rows their dialogs; all come back to a new menu
  * opened on the Settings tab ([openOnSettings]). The Spotify Client ID and YouTube link rows hold a
  * vanilla [EditBox] ([clientIdField], [youtubeLinkField]) and the YouTube volume row a
@@ -192,6 +193,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
         SYNC,
         ROTATION,
         ROTATION_REVEAL,
+        WANTED_DYES,
         DYE_WIDGETS,
         GIFS,
         BOUNCE,
@@ -799,6 +801,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
 
     override fun mouseClicked(click: MouseButtonEvent, doubled: Boolean): Boolean {
         if (super.mouseClicked(click, doubled)) return true
+        if (click.button() == InputConstants.MOUSE_BUTTON_RIGHT) return toggleWanted(click.x(), click.y())
         if (click.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
         val tabPill = pillAt(tabPills(), click.x(), click.y())
         if (tabPill != null) {
@@ -867,6 +870,27 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
             grid.viewport,
         ) ?: return false
         pinCard(dyes[index], loaded.result.profile)
+        return true
+    }
+
+    /**
+     * A right-click on the Dyes tab: puts the dye of the card at ([mouseX], [mouseY]) on the wanted
+     * list ([ConfigManager.wantedDyes]) or takes it off, and says so. Returns whether it hit a card.
+     */
+    private fun toggleWanted(mouseX: Double, mouseY: Double): Boolean {
+        if (tab != MenuTab.DYES || state !is ViewState.Loaded) return false
+        val dyes = visibleDyes()
+        val grid = gridGeometry(dyes.size)
+        val index = MenuLayout.cardIndexAt(
+            mouseX, mouseY, dyes.size, grid.columns, grid.left, grid.top, scroll, grid.viewport,
+        ) ?: return false
+        val dye = dyes[index]
+        val (text, argb) = if (ConfigManager.toggleWantedDye(dye.dyeId)) {
+            "$WANTED_PREFIX${dye.name}$WANTED_SUFFIX" to UiTheme.Colors.BOOST_3X
+        } else {
+            "${dye.name}$UNWANTED_SUFFIX" to UiTheme.Colors.TEXT_SUBTLE
+        }
+        pinMessage = PinMessage(text, argb, Util.getMillis() + MenuLayout.PIN_MESSAGE_MS)
         return true
     }
 
@@ -987,6 +1011,17 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
                 RotationPlacementEditor.setVisible(RotationWidgetConfig.WIDGET_ID, !rotationVisible())
             SettingsKey.ROTATION_REVEAL ->
                 ConfigManager.setRotationRevealEnabled(!ConfigManager.isRotationRevealEnabled())
+            SettingsKey.WANTED_DYES -> Minecraft.getInstance().showScreen(
+                DyePickerScreen(
+                    parent = DyeTrackerMenuScreen(openOnSettings = true),
+                    title = WANTED_DYES_LABEL,
+                    options = DyeCatalog.all,
+                    picked = ConfigManager::wantedDyes,
+                    onPick = { ConfigManager.toggleWantedDye(it) },
+                    onClear = ConfigManager::clearWantedDyes,
+                    pickMany = true,
+                ),
+            )
             SettingsKey.DYE_WIDGETS -> {
                 val widgets = ConfigManager.dyeProgressPlacements.all()
                 // NONE's pill is inactive, so a click only gets here with widgets to switch.
@@ -1015,7 +1050,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
                     parent = DyeTrackerMenuScreen(openOnSettings = true),
                     title = DISCORD_HUNT_LABEL,
                     options = DyeCatalog.all,
-                    current = { ConfigManager.discordHuntDyeId() },
+                    picked = { setOf(ConfigManager.discordHuntDyeId()) },
                     onPick = {
                         ConfigManager.setDiscordHuntDyeId(it)
                         DiscordPresence.wake()
@@ -1715,6 +1750,12 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
             ),
             switchRow(SettingsKey.ROTATION, ROTATION_LABEL, rotationVisible()),
             switchRow(SettingsKey.ROTATION_REVEAL, ROTATION_REVEAL_LABEL, ConfigManager.isRotationRevealEnabled()),
+            SettingsRow(
+                SettingsKey.WANTED_DYES,
+                WANTED_DYES_LABEL,
+                detail = config.wantedDyes.size.let { if (it == 0) NO_WANTED_DYES_TEXT else "$it$WANTED_DYES_SUFFIX" },
+                pillLabel = CHANGE_LABEL,
+            ),
             groupRow(
                 SettingsKey.DYE_WIDGETS,
                 DYE_WIDGETS_LABEL,
@@ -1733,7 +1774,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
                 SettingsKey.DISCORD_HUNT,
                 DISCORD_HUNT_LABEL,
                 detail = discordHuntName(config.discordHuntDyeId),
-                pillLabel = DISCORD_HUNT_CHANGE,
+                pillLabel = CHANGE_LABEL,
             ),
             spotifyRow(),
             SettingsRow(SettingsKey.SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_ID_LABEL, pillLabel = SAVE_LABEL),
@@ -2412,8 +2453,13 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
 
         val textX = x + padding + MenuLayout.ICON_BOX + MenuLayout.TEXT_GAP
         val nameY = y + padding + MenuLayout.NAME_TOP_OFFSET
-        val name = MenuCards.fitText(entry.name, badgeLeft - MenuLayout.TEXT_GAP - textX) { font.width(it) }
-        UiDraw.drawText(context, font, name, textX, nameY, UiTheme.Colors.TEXT_PRIMARY)
+        val wanted = entry.dyeId in ConfigManager.wantedDyes()
+        val name = MenuCards.fitText(
+            if (wanted) WANTED_PREFIX + entry.name else entry.name, badgeLeft - MenuLayout.TEXT_GAP - textX,
+        ) { font.width(it) }
+        UiDraw.drawText(
+            context, font, name, textX, nameY, if (wanted) UiTheme.Colors.BOOST_3X else UiTheme.Colors.TEXT_PRIMARY,
+        )
         val textRight = x + MenuLayout.CARD_WIDTH - padding
         val categoryY = nameY + font.lineHeight
         val obtained = MenuCollection.obtainedBadge(obtainedCount)
@@ -2645,6 +2691,20 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
         private const val RENEWED_TEXT = "Renewed."
         private const val ROTATION_LABEL = "Rotation widget"
         private const val ROTATION_REVEAL_LABEL = "Rotation reveal"
+        private const val WANTED_DYES_LABEL = "Wanted dyes"
+
+        /** The Wanted dyes row's detail while none is picked; it also tells about the right-click. */
+        private const val NO_WANTED_DYES_TEXT = "Right-click a dye to want it"
+
+        /** After the count in the Wanted dyes row's detail. */
+        private const val WANTED_DYES_SUFFIX = " picked"
+
+        /** Before a wanted dye's name on its card, and in the message after a right-click. */
+        private const val WANTED_PREFIX = "★ "
+
+        /** After the dye's name in the message after a right-click made it wanted, or no longer. */
+        private const val WANTED_SUFFIX = " is on your wanted list."
+        private const val UNWANTED_SUFFIX = " is off your wanted list."
         private const val DYE_WIDGETS_LABEL = "Dye widgets"
         private const val GIFS_LABEL = "GIF overlays"
         private const val BOUNCE_LABEL = "Bounce"
@@ -2657,7 +2717,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
         private const val DISCORD_HUNT_NONE = "None"
 
         /** The Discord hunt row's pill, opening the picker. */
-        private const val DISCORD_HUNT_CHANGE = "Change ▸"
+        private const val CHANGE_LABEL = "Change ▸"
 
         private const val THEME_LABEL = "Theme"
 

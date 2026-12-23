@@ -83,6 +83,12 @@ data class ModConfig(
     val rotationRevealEnabled: Boolean = true,
 
     /**
+     * The dyes the player wants, which land bigger in the rotation reveal. Defaults to none, also
+     * for config files without this field. See PBI-95.
+     */
+    val wantedDyes: Set<String> = emptySet(),
+
+    /**
      * Set once the one-time menu hint has been printed in chat on joining a world or server, so
      * it never prints again. Defaults to false so existing config files load unchanged and their
      * players get the hint once. See PBI-67.
