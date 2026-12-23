@@ -69,8 +69,9 @@ class DyeTrackerModClient : ClientModInitializer {
         DyeProgressHudFeature.register()
         SpotifyIconLoader.register()
         SpotifyHudFeature.register()
-        YoutubeHudFeature.register()
         SessionHudFeature.register()
+        // Last provider: providers draw in this order, and nothing may draw over the video (PBI 83).
+        YoutubeHudFeature.register()
         EditModeKeybind.register()
         MenuKeybind.register()
         YoutubeKeys.register()

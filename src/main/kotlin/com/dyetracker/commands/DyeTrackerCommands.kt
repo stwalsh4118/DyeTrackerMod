@@ -1822,6 +1822,14 @@ object DyeTrackerCommands {
                 )
         )
         source.sendFeedback(
+            Component.literal("  $SESSION_USAGE")
+                .withStyle(ChatFormatting.YELLOW)
+                .append(
+                    Component.literal(" - Track a grind session")
+                        .withStyle(ChatFormatting.GRAY)
+                )
+        )
+        source.sendFeedback(
             Component.literal("  /dyetracker show")
                 .withStyle(ChatFormatting.YELLOW)
                 .append(

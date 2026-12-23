@@ -20,9 +20,9 @@ data class SessionWidgetConfig(
     override val visible: Boolean = true,
 ) : WidgetPlacement {
     companion object {
-        /** Near the left edge, in the upper third, clear of the chat and the hotbar. */
+        /** Near the left edge, below the YouTube panel's default place and above the chat. */
         const val DEFAULT_X = 0.15f
-        const val DEFAULT_Y = 0.3f
+        const val DEFAULT_Y = 0.55f
         const val DEFAULT_SCALE = 1.0f
     }
 }

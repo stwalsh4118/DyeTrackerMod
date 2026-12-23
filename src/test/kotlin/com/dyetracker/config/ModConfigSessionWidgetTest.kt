@@ -38,7 +38,7 @@ class ModConfigSessionWidgetTest {
     @Test
     fun `the default placement is the visible singleton at the left in the upper third`() {
         assertEquals(
-            SessionWidgetConfig(id = SESSION_WIDGET_ID, x = 0.15f, y = 0.3f, scale = 1.0f, visible = true),
+            SessionWidgetConfig(id = SESSION_WIDGET_ID, x = 0.15f, y = 0.55f, scale = 1.0f, visible = true),
             SessionWidgetConfig(),
         )
         assertEquals("session", SESSION_WIDGET_ID)

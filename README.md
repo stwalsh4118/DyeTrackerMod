@@ -124,6 +124,10 @@ Open the menu with `/dyetracker`, or bind a key to **Open DyeTracker Menu** in *
 - History is only recorded for linked players, so link your account with the mod to start it. Until then the tab tells you so.
 - The website's history page has the full charts and the **Update me now** button.
 
+**Sessions tab**
+
+- Start and stop a grind session, and look back at your past ones (see [Grind sessions](#grind-sessions)).
+
 **Settings tab**
 
 - **Account**: see which account is linked, or unlink it (click Unlink, then Confirm unlink).
@@ -133,6 +137,7 @@ Open the menu with `/dyetracker`, or bind a key to **Open DyeTracker Menu** in *
 - **Discord presence** and **Discord hunt**: see [Discord Rich Presence](#discord-rich-presence).
 - **Edit layout**: move and resize your HUD widgets.
 - **Spotify**: log in or out, your Client ID, the Spotify widget and **Tint all widgets** (see [Spotify widget](#spotify-widget)). Scroll down the tab to reach it.
+- **YouTube**: the in-game player's settings (see [YouTube player](#youtube-player)).
 - **Theme**: shows your current theme; **Customize ▸** opens the Theme screen (see [Themes](#themes)).
 
 ### Themes
