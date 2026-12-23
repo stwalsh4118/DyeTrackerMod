@@ -62,11 +62,16 @@ class RevealTimelineTest {
     @Test
     fun `a click goes to the result, then closes`() {
         val timeline = timeline()
-        assertEquals(timeline.resultMs, timeline.skipFrom(1_000))
+        val lastStop = timeline.reels.last().stopMs
+        assertEquals(lastStop, timeline.skipFrom(1_000), "it still lands")
+        assertEquals(lastStop + 100, timeline.skipFrom(lastStop + 100), "a double click doesn't close it")
         assertEquals(timeline.fadeMs, timeline.skipFrom(timeline.resultMs))
         assertEquals(timeline.fadeMs + 10, timeline.skipFrom(timeline.fadeMs + 10))
         assertEquals(1f, timeline.cover(timeline.fadeMs))
         assertEquals(0f, timeline.cover(timeline.endMs))
+        assertEquals(0f, timeline.darkness(timeline.fadeMs))
+        val dark = (timeline.fadeMs..timeline.endMs).first { timeline.darkness(it) >= 1f }
+        assertEquals(1f, timeline.cover(dark), "the reels are gone before the menu shows")
     }
 
     @Test
@@ -75,7 +80,7 @@ class RevealTimelineTest {
         assertTrue(timeline.ticked(0, 200))
         assertFalse(timeline.ticked(timeline.resultMs, timeline.fadeMs))
         assertEquals("iceberg", timeline.stoppedBetween(3_990, 4_010)?.prize?.dyeId)
-        assertEquals("midnight", timeline.stoppedBetween(1_000, timeline.resultMs)?.prize?.dyeId)
+        assertEquals("midnight", timeline.stoppedBetween(1_000, timeline.skipFrom(1_000))?.prize?.dyeId)
         assertNull(timeline.stoppedBetween(timeline.resultMs, timeline.endMs))
     }
 

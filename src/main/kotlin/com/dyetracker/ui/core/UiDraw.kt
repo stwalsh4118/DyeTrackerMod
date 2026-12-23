@@ -22,6 +22,9 @@ object UiDraw {
 
     const val DEFAULT_BORDER_PX = 1
 
+    /** Opaque white: a texture as it is. */
+    private const val NO_TINT = -1
+
     /** Fill a solid rectangle of [width]×[height] at ([x], [y]) with [argb]. No-op if empty. */
     fun fillRect(context: GuiGraphicsExtractor, x: Int, y: Int, width: Int, height: Int, argb: Int) {
         if (width <= 0 || height <= 0) return
@@ -104,8 +107,9 @@ object UiDraw {
     /**
      * Blit [textureId] into a [destWidth]×[destHeight] quad at ([x], [y]), sampling the full
      * [srcWidth]×[srcHeight] source so the GPU bilinearly *stretches* it when the destination
-     * differs from the source. This is the 12-arg `blit` overload (dest size, region size, and
-     * texture size given separately); shorter overloads treat dest as the sampled region.
+     * differs from the source. This is the 13-arg `blit` overload (dest size, region size,
+     * texture size and tint given separately); shorter overloads treat dest as the sampled region.
+     * [tint] multiplies the texture's color and alpha.
      */
     fun blitStretched(
         context: GuiGraphicsExtractor,
@@ -116,6 +120,7 @@ object UiDraw {
         destHeight: Int,
         srcWidth: Int,
         srcHeight: Int,
+        tint: Int = NO_TINT,
     ) {
         if (destWidth <= 0 || destHeight <= 0 || srcWidth <= 0 || srcHeight <= 0) return
         context.blit(
@@ -126,6 +131,7 @@ object UiDraw {
             destWidth, destHeight,
             srcWidth, srcHeight,
             srcWidth, srcHeight,
+            tint,
         )
     }
 }

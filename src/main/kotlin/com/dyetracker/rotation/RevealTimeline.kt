@@ -19,6 +19,9 @@ private const val SKYBLOCK_YEAR_MS = 446_400_000L
 private const val FIRST_SPIN_MS = 4_000L
 private const val SPIN_STAGGER_MS = 1_600L
 
+/** How much longer a 3x dye's reel keeps the player waiting. */
+private const val EXTRA_3X_MS = 1_400L
+
 /** Tiles the first reel travels, and how many more each next one does. */
 private const val FIRST_TRAVEL_TILES = 34
 private const val TRAVEL_STAGGER_TILES = 9
@@ -34,8 +37,9 @@ private const val SLOWDOWN_POWER = 4
 private const val MAX_STOP_OFFSET = 0.38f
 private const val SETTLE_MS = 250L
 
-/** How long the finished reveal stays up when the player doesn't click, and how long its cover fades. */
+/** How long the finished reveal stays up when the player doesn't click, then goes dark, then fades from the menu. */
 private const val RESULT_HOLD_MS = 6_000L
+private const val DARKEN_MS = 250L
 private const val FADE_MS = 300L
 
 private const val NO_BOOST = 1
@@ -63,25 +67,36 @@ class RevealReel(
     }
 
     fun stopped(elapsedMs: Long): Boolean = elapsedMs >= stopMs
+
+    val is3x: Boolean get() = prize.boost >= BOOST_3X_MULTIPLIER
 }
 
 /** The [reels] of one reveal, top to bottom, and its timing. */
 class RevealTimeline(val reels: List<RevealReel>) {
 
-    /** When the last reel has stopped and settled. */
-    val resultMs: Long = reels.maxOf { it.stopMs } + SETTLE_MS
+    private val lastStopMs: Long get() = reels.maxOf { it.stopMs }
 
-    /** When the cover starts to fade, by itself. */
+    /** When the last reel has stopped and settled. */
+    val resultMs: Long = lastStopMs + SETTLE_MS
+
+    /** When the reveal starts to close, by itself. */
     val fadeMs: Long = resultMs + RESULT_HOLD_MS
 
     /** When the reveal is gone. */
-    val endMs: Long = fadeMs + FADE_MS
+    val endMs: Long = fadeMs + DARKEN_MS + FADE_MS
+
+    /** How far the reels have gone dark at [elapsedMs], `1` when only the cover is left. */
+    fun darkness(elapsedMs: Long): Float = ((elapsedMs - fadeMs).toFloat() / DARKEN_MS).coerceIn(0f, 1f)
 
     /** How much of the cover is left at [elapsedMs]: `1` until it fades, `0` at [endMs]. */
     fun cover(elapsedMs: Long): Float = ((endMs - elapsedMs).toFloat() / FADE_MS).coerceIn(0f, 1f)
 
-    /** Where a click at [elapsedMs] jumps to: the result while reels spin, then the fade. */
-    fun skipFrom(elapsedMs: Long): Long = if (elapsedMs < resultMs) resultMs else max(elapsedMs, fadeMs)
+    /** Where a click at [elapsedMs] jumps to: the last landing while reels spin, then the fade. */
+    fun skipFrom(elapsedMs: Long): Long = when {
+        elapsedMs < lastStopMs -> lastStopMs
+        elapsedMs < resultMs -> elapsedMs
+        else -> max(elapsedMs, fadeMs)
+    }
 
     /** Whether any reel moved on to another tile between two frames. */
     fun ticked(fromMs: Long, toMs: Long): Boolean = reels.any {
@@ -118,7 +133,8 @@ class RevealTimeline(val reels: List<RevealReel>) {
                 tiles = tiles,
                 winner = winner,
                 stopOffset = (random.nextFloat() * 2 - 1) * MAX_STOP_OFFSET,
-                stopMs = FIRST_SPIN_MS + index * SPIN_STAGGER_MS,
+                stopMs = FIRST_SPIN_MS + index * SPIN_STAGGER_MS +
+                    if (prize.boost >= BOOST_3X_MULTIPLIER) EXTRA_3X_MS else 0L,
             )
         }
     }
