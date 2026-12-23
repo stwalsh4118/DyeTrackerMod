@@ -17,6 +17,13 @@ base {
 repositories {
     mavenCentral()
     maven("https://maven.fabricmc.net/")
+    // Minecraft 26.2 needs Mojang's own LWJGL builds (`3.4.1-mojang-…`), which only Mojang's server
+    // has. Loom 1.16 forces every `org.lwjgl` artifact onto Maven Central unless a repository with this
+    // exact name already exists, so the name matters.
+    maven("https://libraries.minecraft.net/") {
+        name = "MavenCentralLWJGL"
+        content { includeVersionByRegex("org\\.lwjgl", ".*", ".*-mojang-.*") }
+    }
     // MCEF Modern (PBI 83) is published only on Modrinth's maven.
     exclusiveContent {
         forRepository { maven("https://api.modrinth.com/maven") { name = "Modrinth" } }
