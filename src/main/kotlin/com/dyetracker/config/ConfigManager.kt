@@ -241,6 +241,14 @@ object ConfigManager {
         update { it.copy(bounceEnabled = enabled) }
     }
 
+    /** Whether a new rotation is revealed with the case-opening animation (PBI 95). */
+    fun isRotationRevealEnabled(): Boolean = config.rotationRevealEnabled
+
+    /** Persist the rotation reveal on/off flag, flushing to disk immediately via [update]. */
+    fun setRotationRevealEnabled(enabled: Boolean) {
+        update { it.copy(rotationRevealEnabled = enabled) }
+    }
+
     /**
      * Whether Discord Rich Presence is on (PBI 77). Read by the presence worker each tick.
      */

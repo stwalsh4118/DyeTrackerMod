@@ -136,6 +136,7 @@ Open the menu with `/dyetracker`, or bind a key to **Open DyeTracker Menu** in *
 - **Sync**: send your tracked counts to DyeTracker now.
 - **Rotation widget**, **Dye widgets**, **GIF overlays** and **Bounce**: turn each on or off.
   - The rotation widget shows the dyes on Vincent's Dyes screen and their boosts. When your account is linked, opening that screen also sends the rotation to DyeTracker (whether or not the widget is on), so it knows which dyes are boosted that SkyBlock year (Minecraft 26.1.2, 26.2 and 26.3).
+- **Rotation reveal**: the first time you open Vincent's Dyes menu after the rotation changed, the new dyes are opened like a case, the 3x dye last. Click to skip. It's on by default; turn it off here or with `/dyetracker reveal off`. `/dyetracker reveal` plays the last rotation again (Minecraft 26.1.2, 26.2 and 26.3).
 - **Discord presence** and **Discord hunt**: see [Discord Rich Presence](#discord-rich-presence).
 - **Edit layout**: move and resize your HUD widgets.
 - **Spotify**: log in or out, your Client ID, the Spotify widget and **Tint all widgets** (see [Spotify widget](#spotify-widget)). Scroll down the tab to reach it.

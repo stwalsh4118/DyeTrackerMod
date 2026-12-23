@@ -4,14 +4,19 @@ import com.dyetracker.DyeTrackerMod
 import com.dyetracker.config.ConfigManager
 import com.dyetracker.data.DroppedDye
 import com.dyetracker.data.DyeRemovals
+import com.dyetracker.data.DyeRotation
 import com.dyetracker.data.RngDataStore
 import com.dyetracker.data.VisitorEntry
+import com.dyetracker.rotation.RotationMenuRead
 import com.dyetracker.rotation.RotationPusher
+import com.dyetracker.rotation.RotationReveal
+import com.dyetracker.rotation.isNewRotation
 import com.dyetracker.sync.SyncManager
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.client.player.LocalPlayer
 import net.minecraft.world.inventory.Slot
 import net.minecraft.network.chat.Component
 import net.minecraft.ChatFormatting
@@ -71,6 +76,11 @@ object InventoryHandler {
             is InventoryType.BrewingStand ->
                 // Brewing Stand: watch the stand's slots every tick for potions leaving it (PBI 66)
                 scheduleBrewingWatch(screen)
+            is InventoryType.VincentDyeRotation -> {
+                // Covers the menu when a new rotation is due, so scan it after that (PBI 95)
+                RotationReveal.onMenuOpened(screen)
+                scheduleRotationRead(client, screen)
+            }
             else ->
                 // Other inventory types: one-shot scan after delay
                 scheduleScan(client, screen, inventoryType)
@@ -94,28 +104,38 @@ object InventoryHandler {
     private fun processInventory(screen: AbstractContainerScreen<*>, inventoryType: InventoryType) {
         when (inventoryType) {
             is InventoryType.CommissionMilestones -> processCommissionMilestones(screen)
-            is InventoryType.VincentDyeRotation -> processDyeRotation(screen)
+            is InventoryType.VincentDyeRotation -> {} // PBI 95: read every tick by scheduleRotationRead
             is InventoryType.VincentDyeCollection -> {} // Handled by scheduleCompendiumScan
             is InventoryType.VisitorLogbook -> {} // PBI 42: paginated capture wired in 42-5 (scheduleLogbookScan)
             is InventoryType.BrewingStand -> {} // PBI 66: watched every tick by scheduleBrewingWatch
         }
     }
 
-    /**
-     * Process the Vincent "Dyes" current-rotation screen: parse the container's dye slots into a
-     * [com.dyetracker.data.DyeRotation], persist it (last-write-wins) and notify the player. Skips
-     * persistence when no dyes were parsed so a half-loaded or mis-identified screen never clobbers
-     * the last-known rotation.
-     */
-    private fun processDyeRotation(screen: AbstractContainerScreen<*>) {
-        val player = Minecraft.getInstance().player ?: return
-        val rotation = InventoryUtils.extractDyeRotation(screen.menu.slots, player.inventory)
+    /** Read the Vincent "Dyes" screen every tick until its dyes have all arrived (PBI 95). */
+    private fun scheduleRotationRead(client: Minecraft, screen: AbstractContainerScreen<*>) {
+        val read = RotationMenuRead()
 
+        ScreenEvents.afterTick(screen).register { _ ->
+            val player = client.player
+            if (read.done || player == null) return@register
+            read.observe(InventoryUtils.extractDyeRotation(screen.menu.slots, player.inventory))
+                ?.let { processDyeRotation(player, it) }
+        }
+    }
+
+    /**
+     * Process the rotation read from the Vincent "Dyes" screen: persist it (last-write-wins) and
+     * notify the player. Skips persistence when no dyes were parsed so a half-loaded or
+     * mis-identified screen never clobbers the last-known rotation.
+     */
+    private fun processDyeRotation(player: LocalPlayer, rotation: DyeRotation) {
         if (rotation.dyeIds.isEmpty()) {
             DyeTrackerMod.debug("Dyes screen detected but no rotation dyes parsed; not persisting")
+            RotationReveal.onMenuRead(rotation, isNew = false)
             return
         }
 
+        RotationReveal.onMenuRead(rotation, isNew = isNewRotation(ConfigManager.getDyeRotation(), rotation))
         ConfigManager.updateDyeRotation(rotation)
         RotationPusher.push(rotation)
         DyeTrackerMod.info("Captured dye rotation ({} dyes): {}", rotation.dyeIds.size, rotation.dyeIds)

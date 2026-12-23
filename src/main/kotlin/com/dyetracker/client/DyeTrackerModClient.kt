@@ -14,6 +14,7 @@ import com.dyetracker.overlay.OverlayDecoder
 import com.dyetracker.overlay.OverlayDownloader
 import com.dyetracker.rotation.DyeSpriteLoader
 import com.dyetracker.rotation.RotationHudFeature
+import com.dyetracker.rotation.RotationReveal
 import com.dyetracker.session.SessionHudFeature
 import com.dyetracker.session.SessionTicker
 import com.dyetracker.spotify.SpotifyHudFeature
@@ -67,6 +68,7 @@ class DyeTrackerModClient : ClientModInitializer {
         GifHudFeature.register()
         DyeSpriteLoader.register()
         RotationHudFeature.register()
+        RotationReveal.register()
         DyeProgressHudFeature.register()
         SpotifyIconLoader.register()
         SpotifyHudFeature.register()

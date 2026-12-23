@@ -77,6 +77,12 @@ data class ModConfig(
     val bounceEnabled: Boolean = false,
 
     /**
+     * Whether a new rotation is revealed with the case-opening animation when the player opens
+     * Vincent's Dyes menu. Defaults to true, also for config files without this field. See PBI-95.
+     */
+    val rotationRevealEnabled: Boolean = true,
+
+    /**
      * Set once the one-time menu hint has been printed in chat on joining a world or server, so
      * it never prints again. Defaults to false so existing config files load unchanged and their
      * players get the hint once. See PBI-67.

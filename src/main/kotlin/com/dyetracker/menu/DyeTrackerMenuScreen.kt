@@ -191,6 +191,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
         LOGIN,
         SYNC,
         ROTATION,
+        ROTATION_REVEAL,
         DYE_WIDGETS,
         GIFS,
         BOUNCE,
@@ -984,6 +985,8 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
             SettingsKey.SYNC -> syncFromSettings()
             SettingsKey.ROTATION ->
                 RotationPlacementEditor.setVisible(RotationWidgetConfig.WIDGET_ID, !rotationVisible())
+            SettingsKey.ROTATION_REVEAL ->
+                ConfigManager.setRotationRevealEnabled(!ConfigManager.isRotationRevealEnabled())
             SettingsKey.DYE_WIDGETS -> {
                 val widgets = ConfigManager.dyeProgressPlacements.all()
                 // NONE's pill is inactive, so a click only gets here with widgets to switch.
@@ -1711,6 +1714,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
                 if (linked) PillStyle.UNSELECTED else PillStyle.INACTIVE,
             ),
             switchRow(SettingsKey.ROTATION, ROTATION_LABEL, rotationVisible()),
+            switchRow(SettingsKey.ROTATION_REVEAL, ROTATION_REVEAL_LABEL, ConfigManager.isRotationRevealEnabled()),
             groupRow(
                 SettingsKey.DYE_WIDGETS,
                 DYE_WIDGETS_LABEL,
@@ -2640,6 +2644,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
         private const val RENEWING_TEXT = "Renewing..."
         private const val RENEWED_TEXT = "Renewed."
         private const val ROTATION_LABEL = "Rotation widget"
+        private const val ROTATION_REVEAL_LABEL = "Rotation reveal"
         private const val DYE_WIDGETS_LABEL = "Dye widgets"
         private const val GIFS_LABEL = "GIF overlays"
         private const val BOUNCE_LABEL = "Bounce"

@@ -14,6 +14,9 @@ import com.dyetracker.ui.layout.Column
 import com.dyetracker.ui.theme.HudTint
 import com.dyetracker.ui.theme.UiTheme
 
+private const val BOOST_2X_MULTIPLIER = 2
+internal const val BOOST_3X_MULTIPLIER = 3
+
 /**
  * Wires the dye-rotation widget into the UI toolkit. Registers a [HudWidgetRegistry] provider that,
  * each frame, reads the current [DyeRotation] (from [ConfigManager], populated by the 31-4 capture
@@ -36,9 +39,6 @@ object RotationHudFeature {
 
     /** Sprite scale that renders a [SPRITE_SOURCE_PX] sprite at [TILE_TARGET_PX]. */
     private const val TILE_SPRITE_SCALE = TILE_TARGET_PX.toFloat() / SPRITE_SOURCE_PX
-
-    private const val BOOST_2X_MULTIPLIER = 2
-    private const val BOOST_3X_MULTIPLIER = 3
 
     /**
      * Seed the placement (so edit mode always has a target once a rotation exists) and register the
@@ -86,10 +86,11 @@ object RotationHudFeature {
             crossAxisAlignment = HorizontalAlignment.CENTER,
         )
     }
+}
 
-    private fun boostColor(boost: Int): Int = when (boost) {
-        BOOST_2X_MULTIPLIER -> UiTheme.Colors.BOOST_2X
-        BOOST_3X_MULTIPLIER -> UiTheme.Colors.BOOST_3X
-        else -> UiTheme.Colors.TEXT_PRIMARY
-    }
+/** The color a [boost] multiplier is shown in. */
+internal fun boostColor(boost: Int): Int = when (boost) {
+    BOOST_2X_MULTIPLIER -> UiTheme.Colors.BOOST_2X
+    BOOST_3X_MULTIPLIER -> UiTheme.Colors.BOOST_3X
+    else -> UiTheme.Colors.TEXT_PRIMARY
 }

@@ -1,0 +1,149 @@
+package com.dyetracker.rotation
+
+import com.dyetracker.data.DyeRotation
+import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
+/*
+ * What the rotation reveal (PBI 95) shows and when: one case-opening reel per dye in the rotation.
+ * Pure, so it is unit-tested without a client; RotationReveal draws it.
+ */
+
+/** When SkyBlock year 1 began and how long a year lasts; mirrors `packages/shared/src/constants/rotation.ts`. */
+private const val SKYBLOCK_EPOCH_MS = 1_560_275_700_000L
+private const val SKYBLOCK_YEAR_MS = 446_400_000L
+
+/** How long the first reel spins, and how much longer each next one does. */
+private const val FIRST_SPIN_MS = 4_000L
+private const val SPIN_STAGGER_MS = 1_600L
+
+/** Tiles the first reel travels, and how many more each next one does. */
+private const val FIRST_TRAVEL_TILES = 34
+private const val TRAVEL_STAGGER_TILES = 9
+
+/** The tile a reel starts on, leaving tiles to its left, and the tiles to the right of the winner. */
+private const val START_TILE = 6
+private const val TRAILING_TILES = 6
+
+/** How strongly a reel slows down: the speed falls with this power minus one. */
+private const val SLOWDOWN_POWER = 4
+
+/** The furthest from the winner's middle a reel stops, in tiles, before it slides onto it. */
+private const val MAX_STOP_OFFSET = 0.38f
+private const val SETTLE_MS = 250L
+
+/** How long the finished reveal stays up when the player doesn't click, and how long its cover fades. */
+private const val RESULT_HOLD_MS = 6_000L
+private const val FADE_MS = 300L
+
+private const val NO_BOOST = 1
+
+/** A dye in the rotation and its [boost], `1` when it has none. */
+data class RevealPrize(val dyeId: String, val boost: Int)
+
+/** One reel: the [tiles] that pass by, the [winner]'s index in them, how far off it stops and when. */
+class RevealReel(
+    val prize: RevealPrize,
+    val tiles: List<String>,
+    val winner: Int,
+    private val stopOffset: Float,
+    val stopMs: Long,
+) {
+    /** The tile index under the marker at [elapsedMs], fractional between two tiles. */
+    fun position(elapsedMs: Long): Float {
+        val stop = winner + stopOffset
+        if (elapsedMs >= stopMs) {
+            val settled = ((elapsedMs - stopMs).toFloat() / SETTLE_MS).coerceAtMost(1f)
+            return stop - stopOffset * settled
+        }
+        val progress = elapsedMs.coerceAtLeast(0L).toFloat() / stopMs
+        return START_TILE + (stop - START_TILE) * (1f - (1f - progress).pow(SLOWDOWN_POWER))
+    }
+
+    fun stopped(elapsedMs: Long): Boolean = elapsedMs >= stopMs
+}
+
+/** The [reels] of one reveal, top to bottom, and its timing. */
+class RevealTimeline(val reels: List<RevealReel>) {
+
+    /** When the last reel has stopped and settled. */
+    val resultMs: Long = reels.maxOf { it.stopMs } + SETTLE_MS
+
+    /** When the cover starts to fade, by itself. */
+    val fadeMs: Long = resultMs + RESULT_HOLD_MS
+
+    /** When the reveal is gone. */
+    val endMs: Long = fadeMs + FADE_MS
+
+    /** How much of the cover is left at [elapsedMs]: `1` until it fades, `0` at [endMs]. */
+    fun cover(elapsedMs: Long): Float = ((endMs - elapsedMs).toFloat() / FADE_MS).coerceIn(0f, 1f)
+
+    /** Where a click at [elapsedMs] jumps to: the result while reels spin, then the fade. */
+    fun skipFrom(elapsedMs: Long): Long = if (elapsedMs < resultMs) resultMs else max(elapsedMs, fadeMs)
+
+    /** Whether any reel moved on to another tile between two frames. */
+    fun ticked(fromMs: Long, toMs: Long): Boolean = reels.any {
+        !it.stopped(fromMs) && it.position(fromMs).roundToInt() != it.position(toMs).roundToInt()
+    }
+
+    /** The last reel that stopped between two frames, or `null`. */
+    fun stoppedBetween(fromMs: Long, toMs: Long): RevealReel? =
+        reels.lastOrNull { !it.stopped(fromMs) && it.stopped(toMs) }
+
+    companion object {
+        /**
+         * The reveal of [rotation], its highest boost last, or `null` when it has no dyes. The
+         * tiles passing by are random dyes from [pool], never the same one twice in a row.
+         */
+        fun of(rotation: DyeRotation, pool: List<String>, random: Random = Random.Default): RevealTimeline? {
+            if (rotation.isEmpty()) return null
+            val prizes = rotation.dyeIds
+                .map { RevealPrize(it, rotation.boosts?.get(it) ?: NO_BOOST) }
+                .sortedBy { it.boost }
+            return RevealTimeline(prizes.mapIndexed { index, prize -> reel(index, prize, pool, random) })
+        }
+
+        private fun reel(index: Int, prize: RevealPrize, pool: List<String>, random: Random): RevealReel {
+            val winner = START_TILE + FIRST_TRAVEL_TILES + index * TRAVEL_STAGGER_TILES
+            val tiles = ArrayList<String>(winner + TRAILING_TILES + 1)
+            repeat(winner + TRAILING_TILES + 1) { i ->
+                // Neither next to itself nor next to the winner, so the winner is never in doubt.
+                val beside = setOfNotNull(tiles.lastOrNull(), prize.dyeId.takeIf { i == winner - 1 })
+                tiles += if (i == winner) prize.dyeId else pool.filter { it !in beside }.random(random)
+            }
+            return RevealReel(
+                prize = prize,
+                tiles = tiles,
+                winner = winner,
+                stopOffset = (random.nextFloat() * 2 - 1) * MAX_STOP_OFFSET,
+                stopMs = FIRST_SPIN_MS + index * SPIN_STAGGER_MS,
+            )
+        }
+    }
+}
+
+/** The SkyBlock year at [nowMs]. */
+fun skyblockYear(nowMs: Long): Int = ((nowMs - SKYBLOCK_EPOCH_MS) / SKYBLOCK_YEAR_MS).toInt() + 1
+
+/**
+ * Whether Vincent's menu will probably show a new rotation at [nowMs], judged before it has loaded:
+ * none is [saved] yet, or it is from an earlier SkyBlock year.
+ */
+fun expectsNewRotation(saved: DyeRotation?, nowMs: Long): Boolean {
+    if (saved == null || saved.isEmpty()) return true
+    val year = saved.skyblockYear ?: return false
+    return year < skyblockYear(nowMs)
+}
+
+/** Whether [fresh], just read from Vincent's menu, is another rotation than the one [saved] before it. */
+fun isNewRotation(saved: DyeRotation?, fresh: DyeRotation): Boolean {
+    if (fresh.isEmpty()) return false
+    if (saved == null || saved.isEmpty()) return true
+    return if (saved.skyblockYear != null && fresh.skyblockYear != null) {
+        saved.skyblockYear != fresh.skyblockYear
+    } else {
+        saved.dyeIds.toSet() != fresh.dyeIds.toSet()
+    }
+}

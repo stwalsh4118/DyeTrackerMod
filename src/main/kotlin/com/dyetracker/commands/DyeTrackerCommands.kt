@@ -19,6 +19,7 @@ import com.dyetracker.overlay.OverlayAddPipeline
 import com.dyetracker.rotation.DyeSprites
 import com.dyetracker.rotation.RotationPlacementEditor
 import com.dyetracker.rotation.RotationWidgetConfig
+import com.dyetracker.rotation.RotationReveal
 import com.dyetracker.session.FocusArg
 import com.dyetracker.session.GrindSessions
 import com.dyetracker.session.SESSION_FOCUS_DYES
@@ -344,6 +345,28 @@ object DyeTrackerCommands {
                                 Component.literal("Usage: /dyetracker dye <list|remove|edit|toggle|add>")
                                     .withStyle(ChatFormatting.YELLOW)
                             )
+                            1
+                        }
+                )
+                .then(
+                    ClientCommands.literal("reveal")
+                        .then(
+                            ClientCommands.literal("on")
+                                .executes { context ->
+                                    handleRevealCommand(context.source, true)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("off")
+                                .executes { context ->
+                                    handleRevealCommand(context.source, false)
+                                    1
+                                }
+                        )
+                        // Bare `/dyetracker reveal` plays the last captured rotation again.
+                        .executes { context ->
+                            handleRevealReplayCommand(context.source)
                             1
                         }
                 )
@@ -1040,6 +1063,24 @@ object DyeTrackerCommands {
         // Opens the same shared edit screen as `gif edit`; the rotation widget appears there
         // because it registered a PlacementEditor. The screen is the feedback.
         Minecraft.getInstance().showScreen(WidgetEditScreen())
+    }
+
+    /** Turn the new-rotation reveal on or off (PBI 95). */
+    private fun handleRevealCommand(source: FabricClientCommandSource, enabled: Boolean) {
+        ConfigManager.setRotationRevealEnabled(enabled)
+        source.sendFeedback(
+            Component.literal("Rotation reveal: ${if (enabled) "ON" else "OFF"}")
+                .withStyle(if (enabled) ChatFormatting.GREEN else ChatFormatting.YELLOW)
+        )
+    }
+
+    /** Play the last captured rotation's reveal, also while the reveal is off (PBI 95). */
+    private fun handleRevealReplayCommand(source: FabricClientCommandSource) {
+        if (RotationReveal.requestReplay()) return
+        source.sendFeedback(
+            Component.literal("No rotation captured yet. Open Vincent's Dyes menu first.")
+                .withStyle(ChatFormatting.YELLOW)
+        )
     }
 
     /**
@@ -1902,6 +1943,14 @@ object DyeTrackerCommands {
                 .withStyle(ChatFormatting.YELLOW)
                 .append(
                     Component.literal(" - Manage single-dye progress widgets")
+                        .withStyle(ChatFormatting.GRAY)
+                )
+        )
+        source.sendFeedback(
+            Component.literal("  /dyetracker reveal [on|off]")
+                .withStyle(ChatFormatting.YELLOW)
+                .append(
+                    Component.literal(" - Open a new rotation like a case, or play the last one again")
                         .withStyle(ChatFormatting.GRAY)
                 )
         )
