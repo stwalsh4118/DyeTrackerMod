@@ -21,6 +21,11 @@ import com.dyetracker.ui.bounce.BounceController
 import com.dyetracker.ui.edit.EditModeKeybind
 import com.dyetracker.ui.hud.HudWidgetHost
 import com.dyetracker.ui.texture.ImageTextureManager
+import com.dyetracker.youtube.YoutubeActions
+import com.dyetracker.youtube.YoutubeBrowser
+import com.dyetracker.youtube.YoutubeHudFeature
+import com.dyetracker.youtube.YoutubeKeys
+import com.dyetracker.youtube.YoutubePlaybackTicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +56,8 @@ class DyeTrackerModClient : ClientModInitializer {
     private var startupLoadInvoked = false
 
     override fun onInitializeClient() {
+        // Before any YouTube registration, so MCEF can't have loaded the Chromium a `remove` left (PBI 83).
+        YoutubeActions.removePendingChromium()
         HudWidgetHost.register()
         // First provider: sets this frame's HUD tint before any widget is built (PBI 76).
         SpotifyTintProvider.register()
@@ -60,12 +67,18 @@ class DyeTrackerModClient : ClientModInitializer {
         DyeProgressHudFeature.register()
         SpotifyIconLoader.register()
         SpotifyHudFeature.register()
+        YoutubeHudFeature.register()
         EditModeKeybind.register()
         MenuKeybind.register()
+        YoutubeKeys.register()
         DyeProgressPoller.start()
         SkyBlockTracker.register()
         DiscordPresence.start()
         SpotifyPoller.start()
+        // Tick and join listeners only: MCEF is first touched when the player turns YouTube on, or
+        // joins a world with it on (PBI 83).
+        YoutubeActions.register()
+        YoutubePlaybackTicker.register()
 
         // Resume DVD-bounce mode in its persisted state before the first frame (PBI 38). Config is
         // already loaded by the common init; drift positions are seeded lazily on the first render.
@@ -82,6 +95,8 @@ class DyeTrackerModClient : ClientModInitializer {
             DyeProgressPoller.stop()
             DiscordPresence.stop()
             SpotifyPoller.stop()
+            // MCEF disposes its own Chromium app; we only close our browser.
+            YoutubeBrowser.close()
             ImageTextureManager.releaseAll()
             HudWidgetHost.clearAllFirstRenderMarks()
         }

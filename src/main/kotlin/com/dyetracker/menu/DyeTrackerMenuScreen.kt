@@ -10,6 +10,7 @@ import com.dyetracker.api.HistoryResponse
 import com.dyetracker.api.PlayerAchievementEntry
 import com.dyetracker.api.ProfileSummary
 import com.dyetracker.auth.AccountVerification
+import com.dyetracker.client.currentScreen
 import com.dyetracker.client.showScreen
 import com.dyetracker.DyeTrackerMod
 import com.dyetracker.config.ConfigManager
@@ -47,6 +48,11 @@ import com.dyetracker.ui.theme.ThemePresets
 import com.dyetracker.ui.theme.ThemeScreen
 import com.dyetracker.ui.theme.UiTheme
 import com.dyetracker.ui.theme.selectedThemeKey
+import com.dyetracker.youtube.YoutubeActions
+import com.dyetracker.youtube.YoutubeBrowser
+import com.dyetracker.youtube.YoutubeConstants
+import com.dyetracker.youtube.YoutubeSetupState
+import com.dyetracker.youtube.YoutubeVolumeSlider
 import com.mojang.blaze3d.platform.InputConstants
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -60,8 +66,11 @@ import kotlinx.coroutines.launch
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.screens.ConfirmScreen
 import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.TextColor
@@ -119,14 +128,17 @@ import kotlin.math.roundToInt
  * fetches the shown tab's data again ([MenuRefresh]): on the Dyes tab the dyes and the collection,
  * on the Collection tab the collection (and the dyes while they aren't loaded).
  * The Settings tab is one panel of rows (account, sync, the HUD widget toggles, bounce, Discord
- * presence and its hunt dye, Spotify, the theme, the layout editor), each control calling what its
- * `/dyetracker` command calls. Settings state is read fresh every frame, so a change made by a
- * command meanwhile shows at once. The panel scrolls when its rows don't fit ([settingsScroll]).
- * The Discord hunt row opens a [DyePickerScreen] and the Theme row a [ThemeScreen]; both come back
- * to a new menu opened on the Settings tab ([openOnSettings]). The Spotify Client ID row holds a
- * vanilla [EditBox] ([clientIdField]), there only while the Settings tab shows. The menu has no key
- * handling of its own: vanilla routes keys to the focused field first, its Escape still closes the
- * menu, and the open-menu keybind only acts while no screen is open ([MenuKeybind]).
+ * presence and its hunt dye, Spotify, YouTube, the theme, the layout editor), each control calling
+ * what its `/dyetracker` command calls. Settings state is read fresh every frame, so a change made
+ * by a command meanwhile shows at once. The panel scrolls when its rows don't fit ([settingsScroll]).
+ * The Discord hunt row opens a [DyePickerScreen], the Theme row a [ThemeScreen], the YouTube player
+ * row the YouTube control screen, and the YouTube rows their dialogs; all come back to a new menu
+ * opened on the Settings tab ([openOnSettings]). The Spotify Client ID and YouTube link rows hold a
+ * vanilla [EditBox] ([clientIdField], [youtubeLinkField]) and the YouTube volume row a
+ * [YoutubeVolumeSlider], there only while the Settings tab shows. The menu's only key handling is
+ * Enter in the YouTube link field, which plays the link: else vanilla routes keys to the focused
+ * widget first, its Escape still closes the menu, and the open-menu keybind only acts while no
+ * screen is open ([MenuKeybind]).
  *
  * @param openOnSettings open on the Settings tab instead of the Dyes tab.
  */
@@ -162,8 +174,11 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
         COMPLETE,
     }
 
-    /** What a Settings row is about; picks what a click on its pill does. */
-    private enum class SettingsKey {
+    /**
+     * What a Settings row is about; picks what a click on its pill does. A row that [hasField]
+     * holds a text field where its detail line would be.
+     */
+    private enum class SettingsKey(val hasField: Boolean = false) {
         ACCOUNT,
         SYNC,
         ROTATION,
@@ -173,9 +188,15 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
         DISCORD,
         DISCORD_HUNT,
         SPOTIFY,
-        SPOTIFY_CLIENT_ID,
+        SPOTIFY_CLIENT_ID(hasField = true),
         SPOTIFY_WIDGET,
         SPOTIFY_TINT,
+        YOUTUBE,
+        YOUTUBE_LINK(hasField = true),
+        YOUTUBE_VOLUME,
+        YOUTUBE_PLAYER,
+        YOUTUBE_WIDGET,
+        YOUTUBE_REMOVE,
         THEME,
         EDIT_LAYOUT,
     }
@@ -308,10 +329,16 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
     private var settingsScroll = 0
 
     /**
-     * The Spotify Client ID field, a widget only while the Settings tab shows ([addClientIdField],
-     * [removeClientIdField]); placed on its row every frame ([placeClientIdField]).
+     * The Spotify Client ID field, a widget only while the Settings tab shows ([addSettingsWidgets],
+     * [removeSettingsWidgets]); placed on its row every frame ([placeSettingsWidgets]).
      */
     private var clientIdField: EditBox? = null
+
+    /** The YouTube link field, there with [clientIdField]. */
+    private var youtubeLinkField: EditBox? = null
+
+    /** The YouTube volume slider, there with [clientIdField]. */
+    private var youtubeVolumeSlider: YoutubeVolumeSlider? = null
 
     /** Set by [removed]; a sync completing after the screen closed posts nothing. */
     private var closed = false
@@ -414,10 +441,10 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
     override fun init() {
         super.init()
         clampScrollToContent() // a resize changes the viewport and column count
-        // A resize rebuilds the widgets, clearing them first: put the field back, with what was typed.
-        clientIdField?.let { addRenderableWidget(it) }
-        // Opened on the Settings tab ([openOnSettings]): no tab click has added the field yet.
-        if (tab == MenuTab.SETTINGS && clientIdField == null) addClientIdField()
+        // A resize rebuilds the widgets, clearing them first: put the Settings widgets back, with what was typed.
+        for (widget in settingsWidgets()) addRenderableWidget(widget)
+        // Opened on the Settings tab ([openOnSettings]): no tab click has added them yet.
+        if (tab == MenuTab.SETTINGS && settingsWidgets().isEmpty()) addSettingsWidgets()
         if (started) return
         started = true
         startLoad()
@@ -723,7 +750,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
     override fun removed() {
         epoch++
         closed = true
-        removeClientIdField()
+        removeSettingsWidgets()
         collectionFetch.close()
         achievementsFetch.close()
         historyFetch.close()
@@ -734,14 +761,25 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
 
     override fun isPauseScreen(): Boolean = false
 
+    /** Enter in the YouTube link field plays it, as its Play pill does; every other key goes the vanilla way. */
+    override fun keyPressed(event: KeyEvent): Boolean {
+        if (youtubeLinkField?.isFocused == true && isEnter(event.key())) {
+            playYoutubeLink()
+            return true
+        }
+        return super.keyPressed(event)
+    }
+
+    private fun isEnter(key: Int): Boolean = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER
+
     override fun mouseClicked(click: MouseButtonEvent, doubled: Boolean): Boolean {
         if (super.mouseClicked(click, doubled)) return true
         if (click.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
         val tabPill = pillAt(tabPills(), click.x(), click.y())
         if (tabPill != null) {
             val next = MenuTab.valueOf(tabPill.key)
-            if (next == MenuTab.SETTINGS && clientIdField == null) addClientIdField()
-            if (next != MenuTab.SETTINGS) removeClientIdField()
+            if (next == MenuTab.SETTINGS && settingsWidgets().isEmpty()) addSettingsWidgets()
+            if (next != MenuTab.SETTINGS) removeSettingsWidgets()
             tab = next
             when (tab) {
                 MenuTab.COLLECTION -> ensureCollection() // reuses the Dyes tab's collection; retries a failed one
@@ -960,6 +998,25 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
             SettingsKey.SPOTIFY_CLIENT_ID -> saveClientId()
             SettingsKey.SPOTIFY_WIDGET -> SpotifyActions.toggleWidget()
             SettingsKey.SPOTIFY_TINT -> SpotifyActions.toggleTintAll()
+            // Turning on without Chromium asks first; that dialog comes back to a new menu.
+            SettingsKey.YOUTUBE -> if (ConfigManager.isYoutubeEnabled()) {
+                YoutubeActions.turnOff(youtubeFeedback(SettingsKey.YOUTUBE))
+            } else {
+                YoutubeActions.requestTurnOn(DyeTrackerMenuScreen(openOnSettings = true), youtubeFeedback(SettingsKey.YOUTUBE))
+            }
+            SettingsKey.YOUTUBE_LINK -> playYoutubeLink()
+            SettingsKey.YOUTUBE_VOLUME -> Unit // no pill: its slider takes the clicks
+            // The control screen, and the download dialog when Chromium is missing, come back to a new menu.
+            SettingsKey.YOUTUBE_PLAYER -> if (ConfigManager.isYoutubeEnabled()) {
+                YoutubeActions.openControlScreen(
+                    DyeTrackerMenuScreen(openOnSettings = true),
+                    youtubeFeedback(SettingsKey.YOUTUBE_PLAYER),
+                )
+            } else {
+                showRowMessage(SettingsKey.YOUTUBE_PLAYER, TURN_YOUTUBE_ON_TEXT, UiTheme.Colors.STATUS_ERROR)
+            }
+            SettingsKey.YOUTUBE_WIDGET -> YoutubeActions.toggleWidget(youtubeFeedback(SettingsKey.YOUTUBE_WIDGET))
+            SettingsKey.YOUTUBE_REMOVE -> confirmRemoveChromium()
             // Like the Discord hunt picker, the Theme screen comes back to a new menu.
             SettingsKey.THEME -> Minecraft.getInstance().showScreen(ThemeScreen(DyeTrackerMenuScreen(openOnSettings = true)))
             SettingsKey.EDIT_LAYOUT -> Minecraft.getInstance().showScreen(WidgetEditScreen())
@@ -1032,8 +1089,91 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
     }
 
     /**
+     * Where a YouTube action begun from row [key] sends its lines: that row's message in the
+     * DyeTracker menu showing when a line arrives (this one, or the new one a dialog went back to),
+     * else the player's chat, so a later line (Chromium ready or failed) isn't lost.
+     */
+    private fun youtubeFeedback(key: SettingsKey): (Component) -> Unit = { line ->
+        val client = Minecraft.getInstance()
+        val menu = client.currentScreen() as? DyeTrackerMenuScreen
+        if (menu != null) {
+            menu.showRowMessage(key, line.string, rowMessageArgb(line))
+        } else {
+            client.player?.sendSystemMessage(line)
+        }
+    }
+
+    /**
+     * Plays the YouTube link field's text, as `/dyetracker youtube play` does: "Playing." and an
+     * empty field when it plays, else why not, in red. When Chromium must be downloaded first, the
+     * download dialog asks, and goes back to a new menu.
+     */
+    private fun playYoutubeLink() {
+        // The field exists while the Settings tab shows, and only that tab's pills are clicked.
+        val field = youtubeLinkField!!
+        val feedback = youtubeFeedback(SettingsKey.YOUTUBE_LINK)
+        var line: Component? = null
+        val played = YoutubeActions.playLink(field.value, DyeTrackerMenuScreen(openOnSettings = true)) {
+            line = it
+            feedback(it)
+        }
+        if (played) {
+            field.value = ""
+            showRowMessage(SettingsKey.YOUTUBE_LINK, PLAYING_TEXT, UiTheme.Colors.ACCENT_SECONDARY)
+        } else {
+            line?.let { showRowMessage(SettingsKey.YOUTUBE_LINK, it.string, UiTheme.Colors.STATUS_ERROR) }
+        }
+    }
+
+    /**
+     * Asks before removing Chromium, as `/dyetracker youtube remove` does once asked; either answer
+     * comes back to a new menu, where "yes" shows how the removal went in the YouTube row (the
+     * Remove Chromium row is gone once Chromium is).
+     */
+    private fun confirmRemoveChromium() {
+        val parent = DyeTrackerMenuScreen(openOnSettings = true)
+        val dialog = ConfirmScreen(
+            { yes ->
+                Minecraft.getInstance().showScreen(parent)
+                if (yes) YoutubeActions.remove(youtubeFeedback(SettingsKey.YOUTUBE))
+            },
+            Component.literal(REMOVE_CHROMIUM_TITLE),
+            Component.literal(REMOVE_CHROMIUM_MESSAGE),
+        )
+        Minecraft.getInstance().showScreen(dialog)
+    }
+
+    /** The Settings tab's widgets that are there now. */
+    private fun settingsWidgets(): List<AbstractWidget> =
+        listOfNotNull(clientIdField, youtubeLinkField, youtubeVolumeSlider)
+
+    /**
+     * Adds the Settings tab's widgets: the Client ID field, the YouTube link field and the YouTube
+     * volume slider, hidden until [placeSettingsWidgets] puts them on their rows.
+     */
+    private fun addSettingsWidgets() {
+        addClientIdField()
+        val link = EditBox(font, 0, 0, 0, MenuLayout.SETTINGS_FIELD_HEIGHT, Component.literal(YOUTUBE_LINK_LABEL))
+        link.setMaxLength(YoutubeConstants.LINK_FIELD_MAX_LENGTH)
+        link.setHint(Component.literal(YOUTUBE_LINK_HINT))
+        link.visible = false
+        youtubeLinkField = addRenderableWidget(link)
+        val slider = YoutubeVolumeSlider(0, 0, VOLUME_SLIDER_WIDTH, VOLUME_SLIDER_HEIGHT)
+        slider.visible = false
+        youtubeVolumeSlider = addRenderableWidget(slider)
+    }
+
+    /** Removes the Settings tab's widgets, if they are there; vanilla drops their focus with them. */
+    private fun removeSettingsWidgets() {
+        for (widget in settingsWidgets()) removeWidget(widget)
+        clientIdField = null
+        youtubeLinkField = null
+        youtubeVolumeSlider = null
+    }
+
+    /**
      * Adds the Spotify Client ID field, prefilled with the saved ID; hidden until
-     * [placeClientIdField] puts it on its row.
+     * [placeSettingsWidgets] puts it on its row.
      */
     private fun addClientIdField() {
         val field = EditBox(font, 0, 0, 0, MenuLayout.SETTINGS_FIELD_HEIGHT, Component.literal(SPOTIFY_CLIENT_ID_LABEL))
@@ -1044,42 +1184,59 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
         clientIdField = addRenderableWidget(field)
     }
 
-    /** Removes the Client ID field, if it is there; vanilla drops its focus with it. */
-    private fun removeClientIdField() {
-        val field = clientIdField ?: return
-        removeWidget(field)
-        clientIdField = null
+    /**
+     * Puts the Client ID and YouTube link fields where their rows' detail lines would be, left of
+     * their pills ([rowFieldRect]), and the volume slider where its row's pill would be
+     * ([volumeSliderRect]).
+     */
+    private fun placeSettingsWidgets(layout: SettingsLayout) {
+        fun placed(key: SettingsKey) = layout.rows.firstOrNull { it.row.key == key }
+        placeSettingsWidget(clientIdField, placed(SettingsKey.SPOTIFY_CLIENT_ID)?.let(::rowFieldRect), layout.panel)
+        placeSettingsWidget(youtubeLinkField, placed(SettingsKey.YOUTUBE_LINK)?.let(::rowFieldRect), layout.panel)
+        placeSettingsWidget(youtubeVolumeSlider, placed(SettingsKey.YOUTUBE_VOLUME)?.let(::volumeSliderRect), layout.panel)
     }
 
     /**
-     * Puts the Client ID field where the Spotify Client ID row's detail line would be, left of its
-     * Save pill ([clientIdFieldRect]). While the field isn't wholly inside the panel it is hidden,
-     * so it takes no clicks, and unfocused, so keys stop going to it.
+     * Puts [widget] at [rect], null when its row isn't placed. While it isn't wholly inside the
+     * [panel] it is hidden, so it takes no clicks, and unfocused, so keys stop going to it.
      */
-    private fun placeClientIdField(layout: SettingsLayout) {
-        val field = clientIdField ?: return
-        val rect = layout.rows.firstOrNull { it.row.key == SettingsKey.SPOTIFY_CLIENT_ID }?.let(::clientIdFieldRect)
-        if (rect == null || rect.width <= 0 || rect.y < layout.panel.y || rect.bottom > layout.panel.bottom) {
-            field.visible = false
-            if (field.isFocused) setFocused(null)
+    private fun placeSettingsWidget(widget: AbstractWidget?, rect: Rect?, panel: Rect) {
+        if (widget == null) return
+        if (rect == null || rect.width <= 0 || rect.y < panel.y || rect.bottom > panel.bottom) {
+            widget.visible = false
+            if (widget.isFocused) setFocused(null)
             return
         }
-        field.visible = true
-        field.setX(rect.x)
-        field.setY(rect.y)
-        field.setWidth(rect.width)
+        widget.visible = true
+        widget.setX(rect.x)
+        widget.setY(rect.y)
+        widget.setWidth(rect.width)
     }
 
-    /** Where the Client ID field goes in its [placed] row: under the label, from the text's left to [settingsTextRight]. */
-    private fun clientIdFieldRect(placed: PlacedRow): Rect {
+    /** Where the volume slider goes in its [placed] row: right-aligned where a pill would sit, vertically centred. */
+    private fun volumeSliderRect(placed: PlacedRow): Rect = Rect(
+        placed.rect.right - MenuLayout.CARD_PADDING - VOLUME_SLIDER_WIDTH,
+        placed.rect.y + (placed.rect.height - VOLUME_SLIDER_HEIGHT) / 2,
+        VOLUME_SLIDER_WIDTH,
+        VOLUME_SLIDER_HEIGHT,
+    )
+
+    /** Where a field goes in its [placed] row: under the label, from the text's left to [settingsTextRight]. */
+    private fun rowFieldRect(placed: PlacedRow): Rect {
         val x = placed.rect.x + MenuLayout.CARD_PADDING
         val y = settingsLabelY(placed.rect, MenuLayout.SETTINGS_FIELD_HEIGHT) + font.lineHeight
         return Rect(x, y, settingsTextRight(placed) - x, MenuLayout.SETTINGS_FIELD_HEIGHT)
     }
 
-    /** The right end of a [placed] Settings row's text: a gap before its pill, else its padding. */
-    private fun settingsTextRight(placed: PlacedRow): Int =
-        placed.pill?.let { it.rect.x - MenuLayout.TEXT_GAP } ?: (placed.rect.right - MenuLayout.CARD_PADDING)
+    /** The right end of a [placed] Settings row's text: a gap before its pill or slider, else its padding. */
+    private fun settingsTextRight(placed: PlacedRow): Int {
+        val controlX = when {
+            placed.pill != null -> placed.pill.rect.x
+            placed.row.key == SettingsKey.YOUTUBE_VOLUME -> volumeSliderRect(placed).x
+            else -> null
+        }
+        return controlX?.let { it - MenuLayout.TEXT_GAP } ?: (placed.rect.right - MenuLayout.CARD_PADDING)
+    }
 
     /** The label's top in a Settings row at [rect] whose label has [belowHeight] of detail or field under it, centred. */
     private fun settingsLabelY(rect: Rect, belowHeight: Int): Int =
@@ -1480,7 +1637,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
         }
         val syncDetail = lastSyncText(System.currentTimeMillis(), SyncManager.getLastSyncTime()) +
             if (SyncManager.isSyncPending()) SYNC_PENDING_SUFFIX else ""
-        return listOf(
+        return listOfNotNull(
             account,
             SettingsRow(
                 SettingsKey.SYNC,
@@ -1514,6 +1671,13 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
             SettingsRow(SettingsKey.SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_ID_LABEL, pillLabel = SAVE_LABEL),
             switchRow(SettingsKey.SPOTIFY_WIDGET, SPOTIFY_WIDGET_LABEL, SpotifyActions.isWidgetVisible()),
             switchRow(SettingsKey.SPOTIFY_TINT, SPOTIFY_TINT_LABEL, ConfigManager.isSpotifyTintAll()),
+            switchRow(SettingsKey.YOUTUBE, YOUTUBE_LABEL, ConfigManager.isYoutubeEnabled())
+                .copy(detail = YoutubeSetupState.label(YoutubeBrowser.setupView())),
+            SettingsRow(SettingsKey.YOUTUBE_LINK, YOUTUBE_LINK_LABEL, pillLabel = PLAY_LABEL),
+            SettingsRow(SettingsKey.YOUTUBE_VOLUME, YOUTUBE_VOLUME_LABEL),
+            SettingsRow(SettingsKey.YOUTUBE_PLAYER, YOUTUBE_PLAYER_LABEL, pillLabel = OPEN_LABEL),
+            switchRow(SettingsKey.YOUTUBE_WIDGET, YOUTUBE_WIDGET_LABEL, YoutubeActions.isWidgetVisible()),
+            removeChromiumRow(),
             SettingsRow(
                 SettingsKey.THEME,
                 THEME_LABEL,
@@ -1522,6 +1686,13 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
             ),
             SettingsRow(SettingsKey.EDIT_LAYOUT, EDIT_LAYOUT_LABEL, pillLabel = EDIT_LAYOUT_LABEL),
         )
+    }
+
+    /** The Remove Chromium row, listed only while there is a Chromium to remove ([YoutubeActions.hasChromiumFiles]). */
+    private fun removeChromiumRow(): SettingsRow? = if (YoutubeActions.hasChromiumFiles()) {
+        SettingsRow(SettingsKey.YOUTUBE_REMOVE, REMOVE_CHROMIUM_LABEL, pillLabel = REMOVE_LABEL)
+    } else {
+        null
     }
 
     /** The Discord hunt row's detail: [huntDyeId]'s [DyeCatalog] name (the id itself when unknown), or [DISCORD_HUNT_NONE]. */
@@ -1637,7 +1808,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
             MenuTab.HISTORY -> drawHistoryTab(context, mouseX, mouseY)
             MenuTab.SETTINGS -> drawSettings(context, mouseX, mouseY)
         }
-        // The widgets (the Settings tab's Client ID field) go over the panel, once it has placed them.
+        // The widgets (the Settings tab's fields and slider) go over the panel, once it has placed them.
         super.extractRenderState(context, mouseX, mouseY, delta)
         drawPinMessage(context)
     }
@@ -1814,7 +1985,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
 
     /**
      * The Settings tab: the [settingsLayout] rows in one card-styled panel, clipped to it, with a
-     * scrollbar when they overflow; then the Client ID field placed on its row.
+     * scrollbar when they overflow; then the fields and slider placed on their rows.
      */
     private fun drawSettings(context: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
         val now = Util.getMillis()
@@ -1837,15 +2008,15 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
                 drawSettingsRow(context, row, message?.takeIf { it.key == row.row.key }, mouseX, mouseY, inPanel)
             }
         }
-        placeClientIdField(layout)
+        placeSettingsWidgets(layout)
     }
 
     /**
      * One Settings row: its label on the left, its detail line (or [message], which replaces it)
      * under the label in small text, both shortened to end before the pill; the pill right-aligned,
      * hover-styled unless inactive or the mouse is outside the panel ([inPanel]). The text is
-     * vertically centred in the row. The Client ID row keeps its detail line's place for the field,
-     * so its [message] goes after the label instead.
+     * vertically centred in the row. A row with a field ([SettingsKey.hasField]) keeps its detail
+     * line's place for the field, so its [message] goes after the label instead.
      */
     private fun drawSettingsRow(
         context: GuiGraphicsExtractor,
@@ -1858,7 +2029,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
         val row = placed.row
         val rect = placed.rect
         val pill = placed.pill
-        val hasField = row.key == SettingsKey.SPOTIFY_CLIENT_ID
+        val hasField = row.key.hasField
         val textX = rect.x + MenuLayout.CARD_PADDING
         val textRight = settingsTextRight(placed)
         val detail = if (hasField) null else message?.text ?: row.detail
@@ -2461,6 +2632,46 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
 
         /** The Spotify Client ID row's message after Save found no Client ID in the field. */
         private const val CLIENT_ID_INVALID_TEXT = "Not a Client ID (32 hex characters)."
+
+        private const val YOUTUBE_LABEL = "YouTube"
+
+        /** The YouTube link row's label, and its field's narration. */
+        private const val YOUTUBE_LINK_LABEL = "YouTube link"
+        private const val YOUTUBE_VOLUME_LABEL = "YouTube volume"
+        private const val YOUTUBE_PLAYER_LABEL = "YouTube player"
+        private const val YOUTUBE_WIDGET_LABEL = "YouTube widget"
+        private const val REMOVE_CHROMIUM_LABEL = "Remove Chromium"
+
+        /** The YouTube link row's pill. */
+        private const val PLAY_LABEL = "Play"
+
+        /** The YouTube player row's pill, opening the control screen. */
+        private const val OPEN_LABEL = "Open"
+
+        /** The Remove Chromium row's pill, opening its dialog. */
+        private const val REMOVE_LABEL = "Remove"
+
+        /** The YouTube link field's hint while it is empty. */
+        private const val YOUTUBE_LINK_HINT = "Paste a YouTube link"
+
+        /** The YouTube link row's message after the link started playing. */
+        private const val PLAYING_TEXT = "Playing."
+
+        /** The YouTube player row's message when YouTube is off. */
+        private const val TURN_YOUTUBE_ON_TEXT = "Turn YouTube on first."
+
+        /** The Remove Chromium dialog's title. */
+        private const val REMOVE_CHROMIUM_TITLE = "Remove Chromium?"
+
+        /** The Remove Chromium dialog's message. */
+        private const val REMOVE_CHROMIUM_MESSAGE =
+            "This deletes the downloaded Chromium and turns YouTube off. Turning it on again downloads it again."
+
+        /** The YouTube volume slider's width, in GUI pixels. */
+        private const val VOLUME_SLIDER_WIDTH = 100
+
+        /** The YouTube volume slider's height, in GUI pixels. */
+        private const val VOLUME_SLIDER_HEIGHT = 20
 
         /** The Dye widgets row's detail when no dye widget is configured. */
         private const val NO_DYE_WIDGETS_TEXT = "Pin dyes from the Dyes tab"

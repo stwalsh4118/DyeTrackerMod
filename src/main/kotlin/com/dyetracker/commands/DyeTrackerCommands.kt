@@ -29,7 +29,12 @@ import com.dyetracker.ui.texture.ImageTextureManager
 import com.dyetracker.ui.theme.DyeThemeColors
 import com.dyetracker.ui.theme.ThemePresets
 import com.dyetracker.ui.theme.selectedThemeKey
+import com.dyetracker.youtube.YoutubeActions
+import com.dyetracker.youtube.YoutubeConstants
+import com.dyetracker.youtube.YoutubeHudFeature
+import com.dyetracker.youtube.youtubeOffLine
 import com.mojang.brigadier.CommandDispatcher
+import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +70,19 @@ object DyeTrackerCommands {
 
     /** The subcommands registered under `/dyetracker spotify`, in [SPOTIFY_USAGE] order. */
     internal val SPOTIFY_SUBCOMMANDS = listOf("help", "clientid", "login", "logout", "now", "toggle", "edit", "tint")
+
+    /** The `/dyetracker youtube` usage (PBI 83), shown for a bare `play`, `volume` or `seek` and in the help. */
+    internal const val YOUTUBE_USAGE =
+        "/dyetracker youtube [on|off|play <link>|pause|stop|volume <0-100>|toggle|edit|seek <±seconds>|remove]"
+
+    /** The subcommands registered under `/dyetracker youtube`, in [YOUTUBE_USAGE] order. */
+    internal val YOUTUBE_SUBCOMMANDS = listOf("on", "off", "play", "pause", "stop", "volume", "toggle", "edit", "seek", "remove")
+
+    /** The argument of `/dyetracker youtube volume`. */
+    private const val YOUTUBE_VOLUME_ARG = "percent"
+
+    /** The argument of `/dyetracker youtube seek`. */
+    private const val YOUTUBE_SEEK_ARG = "seconds"
 
     private val gifCommandScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -540,6 +558,123 @@ object DyeTrackerCommands {
                             1
                         }
                 )
+                .then(
+                    ClientCommands.literal("youtube")
+                        .then(
+                            ClientCommands.literal("on")
+                                .executes { context ->
+                                    handleYoutubeOnCommand(context.source)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("off")
+                                .executes { context ->
+                                    handleYoutubeOffCommand(context.source)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("play")
+                                .then(
+                                    ClientCommands.argument("link", StringArgumentType.greedyString())
+                                        .executes { context ->
+                                            handleYoutubePlayCommand(
+                                                context.source,
+                                                StringArgumentType.getString(context, "link"),
+                                            )
+                                            1
+                                        }
+                                )
+                                .executes { context ->
+                                    sendYoutubeUsage(context.source)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("pause")
+                                .executes { context ->
+                                    handleYoutubePauseCommand(context.source)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("stop")
+                                .executes { context ->
+                                    handleYoutubeStopCommand(context.source)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("volume")
+                                .then(
+                                    ClientCommands.argument(
+                                        YOUTUBE_VOLUME_ARG,
+                                        IntegerArgumentType.integer(YoutubeConstants.VOLUME_MIN, YoutubeConstants.VOLUME_MAX),
+                                    )
+                                        .executes { context ->
+                                            handleYoutubeVolumeCommand(
+                                                context.source,
+                                                IntegerArgumentType.getInteger(context, YOUTUBE_VOLUME_ARG),
+                                            )
+                                            1
+                                        }
+                                )
+                                .executes { context ->
+                                    sendYoutubeUsage(context.source)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("toggle")
+                                .executes { context ->
+                                    handleYoutubeToggleCommand(context.source)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("edit")
+                                .executes { context ->
+                                    handleYoutubeEditCommand(context.source)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("seek")
+                                .then(
+                                    ClientCommands.argument(
+                                        YOUTUBE_SEEK_ARG,
+                                        IntegerArgumentType.integer(
+                                            -YoutubeConstants.SEEK_LIMIT_SECONDS,
+                                            YoutubeConstants.SEEK_LIMIT_SECONDS,
+                                        ),
+                                    )
+                                        .executes { context ->
+                                            handleYoutubeSeekCommand(
+                                                context.source,
+                                                IntegerArgumentType.getInteger(context, YOUTUBE_SEEK_ARG),
+                                            )
+                                            1
+                                        }
+                                )
+                                .executes { context ->
+                                    sendYoutubeUsage(context.source)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("remove")
+                                .executes { context ->
+                                    handleYoutubeRemoveCommand(context.source)
+                                    1
+                                }
+                        )
+                        // Bare `/dyetracker youtube` opens the control screen.
+                        .executes { context ->
+                            handleYoutubeCommand(context.source)
+                            1
+                        }
+                )
                 // Bare `/dyetracker` opens the menu; the command list is `/dyetracker help`.
                 .executes { context ->
                     handleMenuCommand(context.source)
@@ -710,6 +845,72 @@ object DyeTrackerCommands {
         // The same shared edit screen as `rotation edit`, opened on the next tick (the chat screen
         // closes itself after the command). The screen is the feedback.
         SpotifyHudFeature.requestEditScreen()
+    }
+
+    private fun sendYoutubeUsage(source: FabricClientCommandSource) {
+        source.sendFeedback(
+            Component.literal("Usage: $YOUTUBE_USAGE")
+                .withStyle(ChatFormatting.YELLOW)
+        )
+    }
+
+    /**
+     * Bare `/dyetracker youtube` (PBI 83): when on, open the control screen on the next tick (the
+     * chat screen closes itself after the command), asking before any Chromium download. The
+     * screen is the feedback.
+     */
+    private fun handleYoutubeCommand(source: FabricClientCommandSource) {
+        YoutubeActions.openControlScreen { source.sendFeedback(it) }
+    }
+
+    /** `/dyetracker youtube on` (PBI 83): asks before downloading Chromium when it isn't installed. */
+    private fun handleYoutubeOnCommand(source: FabricClientCommandSource) {
+        YoutubeActions.requestTurnOn { source.sendFeedback(it) }
+    }
+
+    /** `/dyetracker youtube remove` (PBI 83): delete the downloaded Chromium, now or at the next start. */
+    private fun handleYoutubeRemoveCommand(source: FabricClientCommandSource) {
+        YoutubeActions.remove { source.sendFeedback(it) }
+    }
+
+    private fun handleYoutubeOffCommand(source: FabricClientCommandSource) {
+        YoutubeActions.turnOff { source.sendFeedback(it) }
+    }
+
+    private fun handleYoutubePlayCommand(source: FabricClientCommandSource, link: String) {
+        YoutubeActions.playLink(link) { source.sendFeedback(it) }
+    }
+
+    private fun handleYoutubePauseCommand(source: FabricClientCommandSource) {
+        YoutubeActions.togglePause { source.sendFeedback(it) }
+    }
+
+    private fun handleYoutubeStopCommand(source: FabricClientCommandSource) {
+        YoutubeActions.stop { source.sendFeedback(it) }
+    }
+
+    private fun handleYoutubeVolumeCommand(source: FabricClientCommandSource, percent: Int) {
+        YoutubeActions.setVolume(percent) { source.sendFeedback(it) }
+    }
+
+    private fun handleYoutubeSeekCommand(source: FabricClientCommandSource, seconds: Int) {
+        YoutubeActions.seek(seconds) { source.sendFeedback(it) }
+    }
+
+    private fun handleYoutubeToggleCommand(source: FabricClientCommandSource) {
+        YoutubeActions.toggleWidget { source.sendFeedback(it) }
+    }
+
+    /**
+     * `/dyetracker youtube edit` (PBI 83): when on, open the HUD edit screen on the next tick (the
+     * chat screen closes itself after the command). The screen is the feedback.
+     */
+    private fun handleYoutubeEditCommand(source: FabricClientCommandSource) {
+        if (!ConfigManager.isYoutubeEnabled()) {
+            source.sendFeedback(youtubeOffLine())
+            return
+        }
+        YoutubeHudFeature.requestEditScreen()
     }
 
     private fun handleRotationToggleCommand(source: FabricClientCommandSource) {
@@ -1614,6 +1815,14 @@ object DyeTrackerCommands {
                 .withStyle(ChatFormatting.YELLOW)
                 .append(
                     Component.literal(" - Show your Spotify now playing")
+                        .withStyle(ChatFormatting.GRAY)
+                )
+        )
+        source.sendFeedback(
+            Component.literal("  $YOUTUBE_USAGE")
+                .withStyle(ChatFormatting.YELLOW)
+                .append(
+                    Component.literal(" - Play a YouTube video in game")
                         .withStyle(ChatFormatting.GRAY)
                 )
         )

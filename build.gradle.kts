@@ -17,6 +17,11 @@ base {
 repositories {
     mavenCentral()
     maven("https://maven.fabricmc.net/")
+    // MCEF Modern (PBI 83) is published only on Modrinth's maven.
+    exclusiveContent {
+        forRepository { maven("https://api.modrinth.com/maven") { name = "Modrinth" } }
+        filter { includeGroup("maven.modrinth") }
+    }
 }
 
 dependencies {
@@ -33,6 +38,14 @@ dependencies {
 
     // Fabric Language Kotlin (includes kotlinx.serialization)
     implementation("net.fabricmc:fabric-language-kotlin:${property("fabric_kotlin_version")}")
+
+    // MCEF Modern (Chromium) for the in-game YouTube player (PBI 83), nested into our jar.
+    val mcef = "maven.modrinth:mcef-modern:${property("mcef_version")}"
+    implementation(mcef)
+    include(mcef)
+    // MCEF's API returns jcef types (`CefBrowser`). MCEF nests jcef-api in its own jar, but its
+    // Modrinth POM declares no dependencies, so compile against the same jcef-api from Maven Central.
+    compileOnly("me.friwi:jcef-api:${property("jcef_api_version")}")
 
     // Unit testing (pure JVM; no Minecraft/Fabric runtime).
     // See docs/delivery/33/33-2-junit-guide.md for rationale and coordinates.

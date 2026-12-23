@@ -7,6 +7,8 @@ import com.dyetracker.rotation.RotationWidgetConfig
 import com.dyetracker.spotify.SpotifyWidgetConfig
 import com.dyetracker.ui.theme.HUD_PANEL_ALPHA_DEFAULT
 import com.dyetracker.ui.theme.ThemePresets
+import com.dyetracker.youtube.YoutubeConstants
+import com.dyetracker.youtube.YoutubeWidgetConfig
 import kotlinx.serialization.Serializable
 
 /**
@@ -132,6 +134,45 @@ data class ModConfig(
      * Background alpha (0–255) of the HUD widget panels (PBI 81), on every theme. 200 is the original look.
      */
     val hudPanelAlpha: Int = HUD_PANEL_ALPHA_DEFAULT,
+
+    /**
+     * Whether the in-game YouTube player is on (PBI 83). Defaults to false so existing config files
+     * load unchanged.
+     */
+    val youtubeEnabled: Boolean = false,
+
+    /**
+     * Hand-edit override for the YouTube relay page URL (PBI 83), for testing against a local relay.
+     * Blank uses `YoutubeConstants.RELAY_URL`. Defaults to blank so existing config files load
+     * unchanged.
+     */
+    val youtubeRelayUrl: String = "",
+
+    /**
+     * The raw link text last played successfully (PBI 83), kept for restoring it at startup. Defaults
+     * to blank so existing config files load unchanged.
+     */
+    val youtubeLastLink: String = "",
+
+    /**
+     * The YouTube player's own volume, 0–100 (PBI 83), before Minecraft's master volume scales it.
+     * Defaults to 50 so existing config files load unchanged.
+     */
+    val youtubeVolume: Int = YoutubeConstants.VOLUME_DEFAULT,
+
+    /**
+     * True when `/dyetracker youtube remove` couldn't delete the downloaded Chromium (PBI 83), so the
+     * next start deletes it before anything can load it. Defaults to false so existing config files
+     * load unchanged.
+     */
+    val youtubeRemovePending: Boolean = false,
+
+    /**
+     * Placement (position/scale/visibility) of the singleton YouTube HUD panel. Null until first
+     * seeded; the YouTube feature seeds a default on startup, and existing config files without
+     * this field load unchanged. See PBI-83.
+     */
+    val youtubeWidget: YoutubeWidgetConfig? = null,
 ) {
     companion object {
         const val DEFAULT_API_URL = "https://dye-tracker-api.seanwalsh4118-7a3.workers.dev"

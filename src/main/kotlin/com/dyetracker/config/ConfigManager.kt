@@ -13,6 +13,9 @@ import com.dyetracker.ui.theme.clampHudAlpha
 import com.dyetracker.ui.theme.resetCustom
 import com.dyetracker.ui.theme.startCustomEdit
 import com.dyetracker.ui.theme.validOverrides
+import com.dyetracker.youtube.YoutubeConstants
+import com.dyetracker.youtube.YoutubeWidgetConfig
+import com.dyetracker.youtube.relayBase
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import net.fabricmc.loader.api.FabricLoader
@@ -33,6 +36,7 @@ object ConfigManager {
     private val rotationLock = Any()
     private val dyeProgressLock = Any()
     private val spotifyLock = Any()
+    private val youtubeLock = Any()
 
     /**
      * Persisted placement store for the GIF/image HUD overlays. Provides the generic
@@ -82,6 +86,21 @@ object ConfigManager {
         persist = { save() },
         lock = spotifyLock,
     )
+
+    /**
+     * Placement store for the singleton YouTube HUD panel (PBI 83). Bridges the single nullable
+     * [ModConfig.youtubeWidget] field to the list-based [PlacementStore] (0-or-1 elements), exactly
+     * like [spotifyPlacements].
+     */
+    val youtubePlacements: PlacementStore<YoutubeWidgetConfig> = PlacementStore(
+        read = { config.youtubeWidget?.let { listOf(it) } ?: emptyList() },
+        write = { config = config.copy(youtubeWidget = it.firstOrNull()) },
+        persist = { save() },
+        lock = youtubeLock,
+    )
+
+    /** The YouTube HUD panel's placement (PBI 83), or the default one before it has been seeded. */
+    fun youtubePlacement(): YoutubeWidgetConfig = youtubePlacements.all().firstOrNull() ?: YoutubeWidgetConfig()
 
     private val json = Json {
         prettyPrint = true
@@ -209,6 +228,64 @@ object ConfigManager {
      */
     fun setDiscordEnabled(enabled: Boolean) {
         update { it.copy(discordEnabled = enabled) }
+    }
+
+    /**
+     * Whether the in-game YouTube player is on (PBI 83).
+     */
+    fun isYoutubeEnabled(): Boolean = config.youtubeEnabled
+
+    /**
+     * Persist the YouTube player on/off flag, flushing to disk immediately via the standard
+     * [update] path.
+     */
+    fun setYoutubeEnabled(enabled: Boolean) {
+        update { it.copy(youtubeEnabled = enabled) }
+    }
+
+    /**
+     * The YouTube relay page to load (PBI 83): the hand-edited `youtubeRelayUrl` override when set,
+     * else the production relay.
+     */
+    fun youtubeRelayBase(): String = relayBase(config.youtubeRelayUrl)
+
+    /**
+     * The raw link text last played successfully (PBI 83), blank when none.
+     */
+    fun youtubeLastLink(): String = config.youtubeLastLink
+
+    /**
+     * Persist the last link played, flushing to disk immediately via the standard [update] path.
+     */
+    fun setYoutubeLastLink(link: String) {
+        update { it.copy(youtubeLastLink = link) }
+    }
+
+    /**
+     * The YouTube player's own volume, 0–100 (PBI 83), before the master volume scales it.
+     */
+    fun youtubeVolume(): Int = config.youtubeVolume
+
+    /**
+     * Persist the YouTube player's volume, clamped to 0–100, flushing to disk immediately via the
+     * standard [update] path.
+     */
+    fun setYoutubeVolume(percent: Int) {
+        val clamped = percent.coerceIn(YoutubeConstants.VOLUME_MIN, YoutubeConstants.VOLUME_MAX)
+        update { it.copy(youtubeVolume = clamped) }
+    }
+
+    /**
+     * True when the downloaded Chromium is to be deleted at the next start (PBI 83).
+     */
+    fun isYoutubeRemovePending(): Boolean = config.youtubeRemovePending
+
+    /**
+     * Persist whether the next start deletes the downloaded Chromium, flushing to disk immediately
+     * via the standard [update] path.
+     */
+    fun setYoutubeRemovePending(pending: Boolean) {
+        update { it.copy(youtubeRemovePending = pending) }
     }
 
     /**
