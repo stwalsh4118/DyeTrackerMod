@@ -80,7 +80,10 @@ object AccountVerification {
         return try {
             val user = Minecraft.getInstance().user
             if (!sameUuid(user.profileId?.toString().orEmpty(), current.uuid)) {
-                return LoginResult.Failed("you're playing as ${user.name}, but ${current.username} is linked")
+                return LoginResult.Failed(
+                    "you're playing as ${user.name}, but ${current.username} is linked",
+                    advice = "Play as ${current.username}, or link this account with a code from the website.",
+                )
             }
             when (val code = ApiClient.createLinkCode()) {
                 is ApiClient.ApiResult.Error -> LoginResult.Failed(code.message)
@@ -96,8 +99,9 @@ object AccountVerification {
     fun replaceLogin(current: SyncLogin, renewed: SyncLogin): Boolean {
         var replaced = false
         ConfigManager.update { config ->
-            replaced = config.linkedUuid == current.uuid && config.authToken == current.token
-            if (replaced) config.withLogin(renewed) else config
+            val updated = config.withRenewed(current, renewed)
+            replaced = updated != null
+            updated ?: config
         }
         return replaced
     }
@@ -177,9 +181,6 @@ object AccountVerification {
         if (switched) DyeProgressStore.clear()
     }
 
-    private fun ModConfig.withLogin(login: SyncLogin): ModConfig =
-        copy(linkedUuid = login.uuid, linkedUsername = login.username, authToken = login.token)
-
     /**
      * Check if the current account is already linked.
      */
@@ -203,3 +204,11 @@ object AccountVerification {
         DyeTrackerMod.info("Account unlinked")
     }
 }
+
+/** This config linked with [login]. */
+internal fun ModConfig.withLogin(login: SyncLogin): ModConfig =
+    copy(linkedUuid = login.uuid, linkedUsername = login.username, authToken = login.token)
+
+/** This config with [renewed] in place of [current], or `null` when [current] is no longer its login. */
+internal fun ModConfig.withRenewed(current: SyncLogin, renewed: SyncLogin): ModConfig? =
+    if (linkedUuid == current.uuid && authToken == current.token) withLogin(renewed) else null

@@ -54,6 +54,10 @@ object ApiClient {
     /** The message of an error response whose body isn't the API's error JSON. */
     private const val UNKNOWN_ERROR_MESSAGE = "Unknown error"
 
+    /** The API's error codes for a link code that is unknown, used or too old. */
+    private val UNUSABLE_CODE_ERRORS = setOf("LINK_CODE_NOT_FOUND", "LINK_CODE_EXPIRED")
+    private const val UNUSABLE_CODE_MESSAGE = "That link code is wrong, used or too old. Get a new one on the website."
+
     /**
      * Result of an API call.
      */
@@ -67,21 +71,12 @@ object ApiClient {
         data class Error(val message: String, val statusCode: Int = 0, val code: String? = null) : ApiResult<Nothing>()
     }
 
-    /**
-     * Send the JSON request [build] makes with the saved login, or return `null` while there is
-     * none. The login is renewed first when it is due, and the request is sent again with a new
-     * one when the server refuses it.
-     */
-    private fun sendWithLogin(build: () -> HttpRequest.Builder): HttpResponse<String>? {
-        LoginRenewer.default.renewIfDue()
-        val token = savedToken() ?: return null
-        val response = sendWithToken(token, build)
-        if (response.statusCode() != HttpURLConnection.HTTP_UNAUTHORIZED) return response
-        if (!LoginRenewer.default.renewRefused(token)) return response
-        return savedToken()?.let { sendWithToken(it, build) } ?: response
-    }
-
-    private fun savedToken(): String? = ConfigManager.config.authToken.ifEmpty { null }
+    /** Send the JSON request [build] makes with the saved login ([LoginRenewer.sendWithLogin]), or return `null` while unlinked. */
+    private fun sendWithLogin(build: () -> HttpRequest.Builder): HttpResponse<String>? =
+        LoginRenewer.default.sendWithLogin(
+            refused = { it.statusCode() == HttpURLConnection.HTTP_UNAUTHORIZED },
+            send = { token -> sendWithToken(token, build) },
+        )
 
     private fun sendWithToken(token: String, build: () -> HttpRequest.Builder): HttpResponse<String> {
         val request = build()
@@ -144,7 +139,7 @@ object ApiClient {
                 DyeTrackerMod.info("API: start-verify success, received serverId")
                 ApiResult.Success(data)
             } else {
-                val error = parseError(response.body())
+                val error = linkCodeError(response.body(), response.statusCode())
                 DyeTrackerMod.warn("start-verify failed: {} ({})", error, response.statusCode())
                 ApiResult.Error(error, response.statusCode())
             }
@@ -179,7 +174,7 @@ object ApiClient {
                 DyeTrackerMod.info("API: complete-verify success, uuid={}", data.uuid)
                 ApiResult.Success(data)
             } else {
-                val error = parseError(response.body())
+                val error = linkCodeError(response.body(), response.statusCode())
                 DyeTrackerMod.warn("complete-verify failed: {} ({})", error, response.statusCode())
                 ApiResult.Error(error, response.statusCode())
             }
@@ -845,6 +840,15 @@ object ApiClient {
      */
     private fun encodePathSegment(segment: String): String =
         URLEncoder.encode(segment, StandardCharsets.UTF_8).replace("+", "%20")
+
+    /**
+     * The message for a failed link-code step. A code the server doesn't take gets our own words:
+     * the server's repeat the code, and this message is logged ([UNUSABLE_CODE_ERRORS]).
+     */
+    internal fun linkCodeError(body: String, statusCode: Int): String {
+        val error = errorResult(body, statusCode)
+        return if (error.code in UNUSABLE_CODE_ERRORS) UNUSABLE_CODE_MESSAGE else error.message
+    }
 
     private fun parseError(body: String): String = decodeError(body)?.message ?: UNKNOWN_ERROR_MESSAGE
 

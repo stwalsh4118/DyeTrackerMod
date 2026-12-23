@@ -44,8 +44,8 @@ fun syncLoginText(expiryMs: Long?, nowMs: Long, renewalFailed: Boolean): String 
         left == null -> "Active"
         left <= 0 -> "Expired"
         left < MS_PER_HOUR -> "Under an hour left"
-        left < MS_PER_DAY -> "${count(left / MS_PER_HOUR, "hour")} left"
-        else -> "${count(left / MS_PER_DAY, "day")} left"
+        left < MS_PER_DAY -> "${count(roundUp(left, MS_PER_HOUR), "hour")} left"
+        else -> "${count(roundUp(left, MS_PER_DAY), "day")} left"
     }
     val next = when {
         renewalFailed -> "couldn't renew"
@@ -54,5 +54,8 @@ fun syncLoginText(expiryMs: Long?, nowMs: Long, renewalFailed: Boolean): String 
     }
     return "$time, $next"
 }
+
+/** [ms] in whole [unitMs], rounded up, so a login just renewed reads as 30 days. */
+private fun roundUp(ms: Long, unitMs: Long): Long = (ms + unitMs - 1) / unitMs
 
 private fun count(n: Long, unit: String): String = "$n $unit${if (n == 1L) "" else "s"}"

@@ -16,7 +16,9 @@ private const val AUTO_RETRY_MS = 60_000L
 /** What came of trying to prove or renew a login. */
 sealed interface LoginResult {
     data class Ok(val login: SyncLogin) : LoginResult
-    data class Failed(val message: String) : LoginResult
+
+    /** It failed because of [message]; [advice] is what the player can do about it. */
+    data class Failed(val message: String, val advice: String = "Try /dyetracker renew.") : LoginResult
 }
 
 /**
@@ -34,7 +36,7 @@ class LoginRenewer(
     private val login: () -> SyncLogin?,
     private val prove: (SyncLogin) -> LoginResult,
     private val replace: (SyncLogin, SyncLogin) -> Boolean,
-    private val onLapsed: (String) -> Unit,
+    private val onLapsed: (LoginResult.Failed) -> Unit,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Any()
@@ -44,7 +46,7 @@ class LoginRenewer(
 
     /** The token the last renewal failed for and why; `null` after one that worked. */
     @Volatile
-    private var failure: Pair<String, String>? = null
+    private var failure: Pair<String, LoginResult.Failed>? = null
 
     /** Renew the login if it has run out or is about to. */
     fun renewIfDue() {
@@ -55,6 +57,19 @@ class LoginRenewer(
             val current = login() ?: return
             tryAutomatically(current, lapsed = isExpired(tokenExpiryMs(current.token), nowMs()))
         }
+    }
+
+    /**
+     * Send a request with the saved login's token, or return `null` while unlinked. The login is
+     * renewed first when it is due. A response that was [refused] is sent once more if that gets
+     * another token.
+     */
+    fun <T> sendWithLogin(refused: (T) -> Boolean, send: (String) -> T): T? {
+        renewIfDue()
+        val token = login()?.token ?: return null
+        val response = send(token)
+        if (!refused(response) || !renewRefused(token)) return response
+        return login()?.let { send(it.token) } ?: response
     }
 
     /** The server refused [token]: renew it. Whether there is now another token to try instead. */
@@ -70,10 +85,10 @@ class LoginRenewer(
     }
 
     /** Why the saved login's last renewal failed, or `null`. */
-    fun failureMessage(): String? = failure?.takeIf { it.first == login()?.token }?.second
+    fun lastFailure(): LoginResult.Failed? = failure?.takeIf { it.first == login()?.token }?.second
 
     /** The saved login's [syncLoginText], or `null` while unlinked. */
-    fun timeLeftText(): String? = login()?.let { syncLoginText(tokenExpiryMs(it.token), nowMs(), failureMessage() != null) }
+    fun timeLeftText(): String? = login()?.let { syncLoginText(tokenExpiryMs(it.token), nowMs(), lastFailure() != null) }
 
     private fun isDue(): Boolean = login()?.let { renewalDue(tokenExpiryMs(it.token), nowMs()) } ?: false
 
@@ -84,7 +99,10 @@ class LoginRenewer(
         return when (val result = renew(current)) {
             is LoginResult.Ok -> true
             is LoginResult.Failed -> {
-                if (lapsed) onLapsed(result.message)
+                val saved = login()
+                // Unlinked, or linked again, while this one ran: nothing lapsed.
+                if (saved?.token != current.token) return saved != null
+                if (lapsed) onLapsed(result)
                 false
             }
         }
@@ -97,14 +115,13 @@ class LoginRenewer(
         } else {
             proved
         }
-        failure = (result as? LoginResult.Failed)?.let { current.token to it.message }
+        failure = (result as? LoginResult.Failed)?.let { current.token to it }
         return result
     }
 
     companion object {
         /**
-         * How long after joining a server the login is checked. Joining proves the account to Mojang
-         * too, so the renewal keeps clear of it.
+         * How long after joining a server the login is checked, letting the join's own requests go first.
          */
         private const val JOIN_CHECK_DELAY_SECONDS = 15L
 
@@ -145,7 +162,7 @@ class LoginRenewer(
             }
         }
 
-        private fun tellLapsed(reason: String) {
+        private fun tellLapsed(failed: LoginResult.Failed) {
             val client = Minecraft.getInstance()
             client.execute {
                 val player = client.player ?: return@execute
@@ -155,8 +172,8 @@ class LoginRenewer(
                     Component.literal(DyeTrackerMod.CHAT_PREFIX).withStyle(ChatFormatting.LIGHT_PURPLE)
                         .append(
                             Component.literal(
-                                " Syncing is paused: your login ran out and couldn't renew ($reason). " +
-                                    "Try /dyetracker renew."
+                                " Syncing is paused: your login ran out and couldn't renew (${failed.message}). " +
+                                    failed.advice
                             ).withStyle(ChatFormatting.YELLOW),
                         ),
                 )

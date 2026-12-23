@@ -48,7 +48,7 @@ object ConfigManager {
      */
     val gifPlacements: PlacementStore<GifOverlayConfig> = PlacementStore(
         read = { config.gifs },
-        write = { config = config.copy(gifs = it) },
+        write = { slice -> replaceConfig { it.copy(gifs = slice) } },
         persist = { save() },
         lock = gifsLock,
     )
@@ -60,7 +60,7 @@ object ConfigManager {
      */
     val rotationPlacements: PlacementStore<RotationWidgetConfig> = PlacementStore(
         read = { config.rotationWidget?.let { listOf(it) } ?: emptyList() },
-        write = { config = config.copy(rotationWidget = it.firstOrNull()) },
+        write = { slice -> replaceConfig { it.copy(rotationWidget = slice.firstOrNull()) } },
         persist = { save() },
         lock = rotationLock,
     )
@@ -72,7 +72,7 @@ object ConfigManager {
      */
     val dyeProgressPlacements: PlacementStore<DyeProgressWidgetConfig> = PlacementStore(
         read = { config.dyeProgressWidgets },
-        write = { config = config.copy(dyeProgressWidgets = it) },
+        write = { slice -> replaceConfig { it.copy(dyeProgressWidgets = slice) } },
         persist = { save() },
         lock = dyeProgressLock,
     )
@@ -84,7 +84,7 @@ object ConfigManager {
      */
     val spotifyPlacements: PlacementStore<SpotifyWidgetConfig> = PlacementStore(
         read = { config.spotifyWidget?.let { listOf(it) } ?: emptyList() },
-        write = { config = config.copy(spotifyWidget = it.firstOrNull()) },
+        write = { slice -> replaceConfig { it.copy(spotifyWidget = slice.firstOrNull()) } },
         persist = { save() },
         lock = spotifyLock,
     )
@@ -96,7 +96,7 @@ object ConfigManager {
      */
     val youtubePlacements: PlacementStore<YoutubeWidgetConfig> = PlacementStore(
         read = { config.youtubeWidget?.let { listOf(it) } ?: emptyList() },
-        write = { config = config.copy(youtubeWidget = it.firstOrNull()) },
+        write = { slice -> replaceConfig { it.copy(youtubeWidget = slice.firstOrNull()) } },
         persist = { save() },
         lock = youtubeLock,
     )
@@ -111,7 +111,7 @@ object ConfigManager {
      */
     val sessionPlacements: PlacementStore<SessionWidgetConfig> = PlacementStore(
         read = { config.sessionWidget?.let { listOf(it) } ?: emptyList() },
-        write = { config = config.copy(sessionWidget = it.firstOrNull()) },
+        write = { slice -> replaceConfig { it.copy(sessionWidget = slice.firstOrNull()) } },
         persist = { save() },
         lock = sessionLock,
     )
@@ -144,12 +144,19 @@ object ConfigManager {
         FabricLoader.getInstance().configDir.resolve(CONFIG_DIR_NAME)
     }
 
+    /** Swaps the config in memory only; a placement store saves it separately. */
+    @Synchronized
+    private fun replaceConfig(updater: (ModConfig) -> ModConfig) {
+        config = updater(config)
+    }
+
     /**
      * Loads the configuration from disk.
      *
      * If the configuration file doesn't exist, creates it with default values.
      * If the file is corrupted or unreadable, logs a warning and uses defaults.
      */
+    @Synchronized
     fun load() {
         try {
             DyeTrackerMod.info("Config path: {}", configPath.toAbsolutePath())
@@ -182,6 +189,7 @@ object ConfigManager {
     /**
      * Saves the current configuration to disk.
      */
+    @Synchronized
     fun save() {
         try {
             ensureConfigDirExists()
@@ -194,8 +202,8 @@ object ConfigManager {
     }
 
     /**
-     * Updates the configuration with new values and saves to disk. Synchronized: settings change on
-     * the client thread while logins are saved on background ones.
+     * Updates the configuration with new values and saves to disk. Every write to the
+     * config is synchronized: settings change on the client thread while logins are saved on background ones.
      *
      * @param updater A function that receives the current config and returns the updated config.
      */
@@ -364,6 +372,7 @@ object ConfigManager {
     /**
      * Resets the configuration to default values and saves to disk.
      */
+    @Synchronized
     fun reset() {
         config = ModConfig()
         ThemeState.apply(config)

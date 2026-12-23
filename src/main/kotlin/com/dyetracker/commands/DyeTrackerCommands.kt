@@ -1410,7 +1410,7 @@ object DyeTrackerCommands {
                     )
             )
             // Show how long the login has left
-            val renewalFailure = LoginRenewer.default.failureMessage()
+            val renewalFailure = LoginRenewer.default.lastFailure()
             source.sendFeedback(
                 Component.literal("Sync login: ")
                     .withStyle(ChatFormatting.GRAY)
@@ -1419,9 +1419,9 @@ object DyeTrackerCommands {
                             .withStyle(if (renewalFailure == null) ChatFormatting.GREEN else ChatFormatting.RED)
                     )
             )
-            renewalFailure?.let { reason ->
+            renewalFailure?.let { failed ->
                 source.sendFeedback(
-                    Component.literal("Last renewal failed: $reason. Try /dyetracker renew.")
+                    Component.literal("Last renewal failed: ${failed.message}. ${failed.advice}")
                         .withStyle(ChatFormatting.YELLOW)
                 )
             }

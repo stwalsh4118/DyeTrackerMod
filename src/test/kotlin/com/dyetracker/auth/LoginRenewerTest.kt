@@ -30,7 +30,7 @@ class LoginRenewerTest {
             proofError?.let { LoginResult.Failed(it) } ?: LoginResult.Ok(login(daysLeft = 30))
         },
         replace = { current, renewed -> (saved == current).also { if (it) saved = renewed } },
-        onLapsed = { lapsed += it },
+        onLapsed = { lapsed += it.message },
         nowMs = { now },
     )
 
@@ -97,7 +97,7 @@ class LoginRenewerTest {
 
         proofError = null
         assertIs<LoginResult.Ok>(renewer.renewNow())
-        assertNull(renewer.failureMessage())
+        assertNull(renewer.lastFailure())
     }
 
     @Test
@@ -120,7 +120,42 @@ class LoginRenewerTest {
         beforeSave = { saved = null }
         renewer.renewIfDue()
         assertNull(saved)
-        assertNull(renewer.failureMessage())
+        assertNull(renewer.lastFailure())
+    }
+
+    @Test
+    fun `linking again while an expired login renews is not announced and uses the new login`() {
+        saved = login(daysLeft = -1)
+        val linkedAgain = login(daysLeft = 29)
+        beforeSave = { saved = linkedAgain }
+        assertTrue(renewer.renewRefused(saved!!.token))
+        assertEquals(linkedAgain, saved)
+        assertTrue(lapsed.isEmpty())
+    }
+
+    @Test
+    fun `a refused request is sent once more with the new token`() {
+        saved = login(daysLeft = 20)
+        val old = saved!!.token
+        val sent = mutableListOf<String>()
+        val answer = renewer.sendWithLogin(refused = { it == 401 }) { token ->
+            sent += token
+            if (token == old) 401 else 200
+        }
+        assertEquals(200, answer)
+        assertEquals(listOf(old, saved!!.token), sent)
+    }
+
+    @Test
+    fun `a request refused for good is not sent in a loop`() {
+        saved = login(daysLeft = 20)
+        var sent = 0
+        assertEquals(401, renewer.sendWithLogin(refused = { it == 401 }) { sent++; 401 })
+        assertEquals(2, sent)
+        assertEquals(401, renewer.sendWithLogin(refused = { it == 401 }) { sent++; 401 })
+        assertEquals(3, sent)
+        saved = null
+        assertNull(renewer.sendWithLogin(refused = { it == 401 }) { 200 })
     }
 
     @Test
