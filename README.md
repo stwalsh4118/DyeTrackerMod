@@ -61,7 +61,8 @@ New features ship for Minecraft **26.1.2**, **26.2** and **26.3**. The **1.21.10
 | Command | Description |
 |---------|-------------|
 | `/dyetracker link <code>` | Link your account using a code from the website |
-| `/dyetracker status` | Check your current link status |
+| `/dyetracker status` | Check your link status and how long your sync login has left |
+| `/dyetracker renew` | Renew your sync login now (the mod does this by itself; Minecraft 26.1.2, 26.2 and 26.3 only) |
 | `/dyetracker unlink` | Unlink your account |
 | `/dyetracker` | Open the in-game DyeTracker menu (`/dyetracker menu` also works; Minecraft 26.1.2, 26.2 and 26.3 only) |
 | `/dyetracker help` | List every command (Minecraft 26.1.2, 26.2 and 26.3 only) |
@@ -131,6 +132,7 @@ Open the menu with `/dyetracker`, or bind a key to **Open DyeTracker Menu** in *
 **Settings tab**
 
 - **Account**: see which account is linked, or unlink it (click Unlink, then Confirm unlink).
+- **Sync login**: see how long your login has left, or renew it now.
 - **Sync**: send your tracked counts to DyeTracker now.
 - **Rotation widget**, **Dye widgets**, **GIF overlays** and **Bounce**: turn each on or off.
   - The rotation widget shows the dyes on Vincent's Dyes screen and their boosts. When your account is linked, opening that screen also sends the rotation to DyeTracker (whether or not the widget is on), so it knows which dyes are boosted that SkyBlock year (Minecraft 26.1.2, 26.2 and 26.3).
@@ -515,6 +517,8 @@ The mod uses Minecraft's standard server authentication flow - the same method e
 4. A session token is saved locally for future API calls
 
 **Your Minecraft session token is only ever sent to Mojang's official servers, never to DyeTracker.** This is the same secure flow used by every Minecraft server you've ever joined.
+
+A login lasts 30 days. On Minecraft 26.1.2, 26.2 and 26.3 the mod renews it by itself in its last week, or after it has run out, with the same steps and no code from you. It only does so while you're playing on the linked account.
 
 ### Data storage
 

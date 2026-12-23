@@ -3,8 +3,10 @@ package com.dyetracker.auth
 import com.dyetracker.DyeTrackerMod
 import com.dyetracker.api.ApiClient
 import com.dyetracker.config.ConfigManager
+import com.dyetracker.config.ModConfig
 import com.dyetracker.dyeprogress.DyeProgressStore
 import net.minecraft.client.Minecraft
+import net.minecraft.client.User
 import java.net.URI
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
@@ -17,6 +19,8 @@ import java.util.concurrent.Executors
  * 2. Call Mojang joinServer with session token and serverId
  * 3. Call backend /complete-verify -> backend calls Mojang hasJoined
  * 4. Save auth token to config on success
+ *
+ * [LoginRenewer] runs the same flow with a link code the mod asks for itself.
  */
 object AccountVerification {
 
@@ -36,137 +40,28 @@ object AccountVerification {
     }
 
     /**
-     * Verify account ownership using a link code.
+     * Verify account ownership using a link code and save the login. Works while already linked
+     * too: it replaces the saved login, and a failure leaves that one as it was.
      * Runs asynchronously to avoid blocking the main thread.
      */
     fun verifyAccount(linkCode: String): CompletableFuture<VerificationResult> {
         // Capture session info on main thread (must be done before async to avoid classloader issues)
         val user = Minecraft.getInstance().user
-        val username = user.name
-        val uuid = user.profileId
-        val accessToken = user.accessToken
 
         return CompletableFuture.supplyAsync({
             try {
-
-                DyeTrackerMod.info("[1/4] Starting account verification for {} with code {}", username, linkCode)
-                DyeTrackerMod.info("[1/4] Using API URL: {}", ConfigManager.config.apiUrl)
-
-                // Step 1: Get serverId challenge from backend
-                DyeTrackerMod.info("[2/4] Requesting serverId challenge from backend...")
-                val startResult = ApiClient.startVerify(linkCode)
-                if (startResult is ApiClient.ApiResult.Error) {
-                    DyeTrackerMod.warn("[2/4] Failed to get serverId: {}", startResult.message)
-                    return@supplyAsync VerificationResult(
-                        success = false,
-                        message = startResult.message
-                    )
-                }
-
-                val serverId = (startResult as ApiClient.ApiResult.Success).data.serverId
-                DyeTrackerMod.info("[2/4] Received serverId challenge: {}", serverId)
-
-                // Step 2: Call Mojang joinServer directly via HTTP (bypasses sessionService mapping issues)
-                DyeTrackerMod.info("[3/4] Calling Mojang joinServer via direct HTTP...")
-                DyeTrackerMod.info("[3/4] Session UUID: {}", uuid)
-                DyeTrackerMod.info("[3/4] Session username: {}", username)
-                DyeTrackerMod.info("[3/4] Access token present: {}", accessToken.isNotEmpty())
-
-                if (uuid == null) {
-                    DyeTrackerMod.error("[3/4] Session UUID is null - are you logged in?")
-                    return@supplyAsync VerificationResult(
-                        success = false,
-                        message = "Not logged in - session UUID is null"
-                    )
-                }
-
-                try {
-                    val joinUrl = URI.create("https://sessionserver.mojang.com/session/minecraft/join")
-                    val joinBody = """{"accessToken":"$accessToken","selectedProfile":"${uuid.toString().replace("-", "")}","serverId":"$serverId"}"""
-
-                    DyeTrackerMod.info("[3/4] POST to {}", joinUrl)
-
-                    val request = java.net.http.HttpRequest.newBuilder()
-                        .uri(joinUrl)
-                        .header("Content-Type", "application/json")
-                        .POST(java.net.http.HttpRequest.BodyPublishers.ofString(joinBody))
-                        .timeout(java.time.Duration.ofSeconds(15))
-                        .build()
-
-                    val httpClient = java.net.http.HttpClient.newBuilder()
-                        .connectTimeout(java.time.Duration.ofSeconds(10))
-                        .build()
-
-                    val response = httpClient.send(request, java.net.http.HttpResponse.BodyHandlers.ofString())
-                    DyeTrackerMod.info("[3/4] Mojang response status: {}", response.statusCode())
-
-                    if (response.statusCode() == 204) {
-                        DyeTrackerMod.info("[3/4] Mojang joinServer succeeded!")
-                    } else {
-                        DyeTrackerMod.error("[3/4] Mojang joinServer failed: {} - {}", response.statusCode(), response.body())
-                        return@supplyAsync VerificationResult(
-                            success = false,
-                            message = "Mojang auth failed (${response.statusCode()}) - try restarting Minecraft"
+                when (val result = prove(linkCode, user)) {
+                    is LoginResult.Failed -> VerificationResult(success = false, message = result.message)
+                    is LoginResult.Ok -> {
+                        saveLinked(result.login)
+                        VerificationResult(
+                            success = true,
+                            message = "Account linked successfully!",
+                            uuid = result.login.uuid,
+                            username = result.login.username
                         )
                     }
-                } catch (e: Exception) {
-                    DyeTrackerMod.error("[3/4] Mojang joinServer error: {} - {}", e.javaClass.simpleName, e.message)
-                    return@supplyAsync VerificationResult(
-                        success = false,
-                        message = "Mojang connection error: ${e.message}"
-                    )
                 }
-
-                // Step 3: Complete verification with backend
-                DyeTrackerMod.info("[4/4] Completing verification with backend...")
-                val completeResult = ApiClient.completeVerify(linkCode, username)
-                if (completeResult is ApiClient.ApiResult.Error) {
-                    DyeTrackerMod.warn("[4/4] Backend verification failed: {}", completeResult.message)
-                    return@supplyAsync VerificationResult(
-                        success = false,
-                        message = completeResult.message
-                    )
-                }
-
-                val verifyData = (completeResult as ApiClient.ApiResult.Success).data
-                DyeTrackerMod.info("[4/4] Backend verified! UUID: {}", verifyData.uuid)
-
-                // Step 4: Save to config
-                ConfigManager.update { config ->
-                    config.copy(
-                        linkedUuid = verifyData.uuid,
-                        linkedUsername = verifyData.username,
-                        authToken = verifyData.token
-                    )
-                }
-
-                // Step 5: Verify token works by calling /auth/me
-                DyeTrackerMod.info("[5/5] Verifying token with /auth/me...")
-                val meResult = ApiClient.getMe()
-                if (meResult is ApiClient.ApiResult.Error) {
-                    DyeTrackerMod.warn("[5/5] Token verification failed: {}", meResult.message)
-                    // Clear the config since token doesn't work
-                    ConfigManager.update { config ->
-                        config.copy(linkedUuid = "", linkedUsername = "", authToken = "")
-                    }
-                    return@supplyAsync VerificationResult(
-                        success = false,
-                        message = "Token verification failed: ${meResult.message}"
-                    )
-                }
-
-                val meData = (meResult as ApiClient.ApiResult.Success).data
-                DyeTrackerMod.info("[5/5] Token verified! Authenticated as: {}", meData.username)
-
-                DyeTrackerMod.info("Account verification successful for {}", verifyData.username)
-
-                VerificationResult(
-                    success = true,
-                    message = "Account linked successfully!",
-                    uuid = verifyData.uuid,
-                    username = verifyData.username
-                )
-
             } catch (e: Exception) {
                 DyeTrackerMod.error("Verification failed", e)
                 VerificationResult(
@@ -176,6 +71,114 @@ object AccountVerification {
             }
         }, verifyExecutor)
     }
+
+    /**
+     * Get a new login for the account [current] is linked to, with a link code the mod asks for
+     * itself (PBI 94). Refuses when the player is in game on another account. Blocks; never throws.
+     */
+    fun proveAgain(current: SyncLogin): LoginResult {
+        return try {
+            val user = Minecraft.getInstance().user
+            if (!sameUuid(user.profileId?.toString().orEmpty(), current.uuid)) {
+                return LoginResult.Failed("you're playing as ${user.name}, but ${current.username} is linked")
+            }
+            when (val code = ApiClient.createLinkCode()) {
+                is ApiClient.ApiResult.Error -> LoginResult.Failed(code.message)
+                is ApiClient.ApiResult.Success -> prove(code.data.code, user)
+            }
+        } catch (e: Exception) {
+            DyeTrackerMod.error("Login renewal failed", e)
+            LoginResult.Failed("Renewal error: ${e.message}")
+        }
+    }
+
+    /** Save [renewed] over [current], unless the player unlinked or linked again meanwhile. */
+    fun replaceLogin(current: SyncLogin, renewed: SyncLogin): Boolean {
+        var replaced = false
+        ConfigManager.update { config ->
+            replaced = config.linkedUuid == current.uuid && config.authToken == current.token
+            if (replaced) config.withLogin(renewed) else config
+        }
+        return replaced
+    }
+
+    /**
+     * Prove to the backend, through Mojang, that the player owns [user]'s account, and return the
+     * login it gives for [linkCode]. Saves nothing. The code and the challenge are never logged:
+     * for a few minutes the code is enough to fetch the login.
+     */
+    private fun prove(linkCode: String, user: User): LoginResult {
+        val username = user.name
+        val uuid = user.profileId
+        DyeTrackerMod.info("[1/4] Verifying {} against {}", username, ConfigManager.config.apiUrl)
+
+        if (uuid == null) {
+            DyeTrackerMod.error("[1/4] Session UUID is null - are you logged in?")
+            return LoginResult.Failed("Not logged in - session UUID is null")
+        }
+
+        // Step 1: Get serverId challenge from backend
+        val serverId = when (val started = ApiClient.startVerify(linkCode)) {
+            is ApiClient.ApiResult.Error -> return LoginResult.Failed(started.message)
+            is ApiClient.ApiResult.Success -> started.data.serverId
+        }
+
+        // Step 2: Call Mojang joinServer directly via HTTP (bypasses sessionService mapping issues)
+        try {
+            val joinBody = """{"accessToken":"${user.accessToken}","selectedProfile":"${uuid.toString().replace("-", "")}","serverId":"$serverId"}"""
+
+            val request = java.net.http.HttpRequest.newBuilder()
+                .uri(URI.create("https://sessionserver.mojang.com/session/minecraft/join"))
+                .header("Content-Type", "application/json")
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString(joinBody))
+                .timeout(java.time.Duration.ofSeconds(15))
+                .build()
+
+            val httpClient = java.net.http.HttpClient.newBuilder()
+                .connectTimeout(java.time.Duration.ofSeconds(10))
+                .build()
+
+            val response = httpClient.send(request, java.net.http.HttpResponse.BodyHandlers.ofString())
+            DyeTrackerMod.info("[2/4] Mojang response status: {}", response.statusCode())
+
+            if (response.statusCode() != 204) {
+                DyeTrackerMod.error("[2/4] Mojang joinServer failed: {} - {}", response.statusCode(), response.body())
+                return LoginResult.Failed("Mojang auth failed (${response.statusCode()}) - try restarting Minecraft")
+            }
+        } catch (e: Exception) {
+            DyeTrackerMod.error("[2/4] Mojang joinServer error: {} - {}", e.javaClass.simpleName, e.message)
+            return LoginResult.Failed("Mojang connection error: ${e.message}")
+        }
+
+        // Step 3: Complete verification with backend
+        val verified = when (val completed = ApiClient.completeVerify(linkCode, username)) {
+            is ApiClient.ApiResult.Error -> return LoginResult.Failed(completed.message)
+            is ApiClient.ApiResult.Success -> completed.data
+        }
+        DyeTrackerMod.info("[3/4] Backend verified! UUID: {}", verified.uuid)
+
+        // Step 4: Verify the token works by calling /auth/me
+        val me = ApiClient.getMe(verified.token)
+        if (me is ApiClient.ApiResult.Error) {
+            return LoginResult.Failed("Token verification failed: ${me.message}")
+        }
+        DyeTrackerMod.info("[4/4] Account verification successful for {}", verified.username)
+
+        return LoginResult.Ok(SyncLogin(verified.uuid, verified.username, verified.token))
+    }
+
+    /** Save a newly linked [login], dropping the last account's volatile progress when it was another one. */
+    private fun saveLinked(login: SyncLogin) {
+        var switched = false
+        ConfigManager.update { config ->
+            switched = config.linkedUuid.isNotEmpty() && !sameUuid(config.linkedUuid, login.uuid)
+            config.withLogin(login)
+        }
+        if (switched) DyeProgressStore.clear()
+    }
+
+    private fun ModConfig.withLogin(login: SyncLogin): ModConfig =
+        copy(linkedUuid = login.uuid, linkedUsername = login.username, authToken = login.token)
 
     /**
      * Check if the current account is already linked.

@@ -2,6 +2,8 @@ package com.dyetracker.commands
 
 import com.dyetracker.DyeTrackerMod
 import com.dyetracker.auth.AccountVerification
+import com.dyetracker.auth.LoginRenewer
+import com.dyetracker.auth.LoginResult
 import com.dyetracker.client.showScreen
 import com.dyetracker.config.ConfigManager
 import com.dyetracker.data.PotionTier
@@ -136,6 +138,13 @@ object DyeTrackerCommands {
                     ClientCommands.literal("status")
                         .executes { context ->
                             handleStatusCommand(context.source)
+                            1
+                        }
+                )
+                .then(
+                    ClientCommands.literal("renew")
+                        .executes { context ->
+                            handleRenewCommand(context.source)
                             1
                         }
                 )
@@ -1333,23 +1342,6 @@ object DyeTrackerCommands {
             return
         }
 
-        // Check if already linked
-        if (AccountVerification.isLinked()) {
-            source.sendFeedback(
-                Component.literal("Account already linked as ")
-                    .withStyle(ChatFormatting.YELLOW)
-                    .append(
-                        Component.literal(ConfigManager.config.linkedUsername)
-                            .withStyle(ChatFormatting.AQUA)
-                    )
-                    .append(
-                        Component.literal(". Use /dyetracker unlink first.")
-                            .withStyle(ChatFormatting.YELLOW)
-                    )
-            )
-            return
-        }
-
         source.sendFeedback(
             Component.literal("Verifying account...")
                 .withStyle(ChatFormatting.YELLOW)
@@ -1417,21 +1409,22 @@ object DyeTrackerCommands {
                             .withStyle(ChatFormatting.DARK_GRAY)
                     )
             )
-            // Show token status
-            val hasToken = ConfigManager.config.authToken.isNotEmpty()
+            // Show how long the login has left
+            val renewalFailure = LoginRenewer.default.failureMessage()
             source.sendFeedback(
-                Component.literal("Auth Token: ")
+                Component.literal("Sync login: ")
                     .withStyle(ChatFormatting.GRAY)
                     .append(
-                        if (hasToken) {
-                            Component.literal("Valid")
-                                .withStyle(ChatFormatting.GREEN)
-                        } else {
-                            Component.literal("Missing")
-                                .withStyle(ChatFormatting.RED)
-                        }
+                        Component.literal(LoginRenewer.default.timeLeftText().orEmpty())
+                            .withStyle(if (renewalFailure == null) ChatFormatting.GREEN else ChatFormatting.RED)
                     )
             )
+            renewalFailure?.let { reason ->
+                source.sendFeedback(
+                    Component.literal("Last renewal failed: $reason. Try /dyetracker renew.")
+                        .withStyle(ChatFormatting.YELLOW)
+                )
+            }
 
             // Show sync status
             val lastSync = SyncManager.getLastSyncTime()
@@ -1472,6 +1465,33 @@ object DyeTrackerCommands {
                 Component.literal("Use /dyetracker link <code> to link your account.")
                     .withStyle(ChatFormatting.YELLOW)
             )
+        }
+    }
+
+    /** Renew the sync login now. The mod does this by itself; the command is for when that failed. */
+    private fun handleRenewCommand(source: FabricClientCommandSource) {
+        if (!AccountVerification.isLinked()) {
+            source.sendFeedback(
+                Component.literal("Account not linked. Use /dyetracker link <code> first.")
+                    .withStyle(ChatFormatting.RED)
+            )
+            return
+        }
+
+        source.sendFeedback(Component.literal("Renewing your sync login...").withStyle(ChatFormatting.YELLOW))
+        LoginRenewer.renewNowAsync().thenAccept { result ->
+            Minecraft.getInstance().execute {
+                source.sendFeedback(
+                    when (result) {
+                        is LoginResult.Ok ->
+                            Component.literal("\u2714 Renewed: ${LoginRenewer.default.timeLeftText().orEmpty()}.")
+                                .withStyle(ChatFormatting.GREEN)
+                        is LoginResult.Failed ->
+                            Component.literal("\u2718 Couldn't renew: ${result.message}")
+                                .withStyle(ChatFormatting.RED)
+                    }
+                )
+            }
         }
     }
 
@@ -1810,6 +1830,14 @@ object DyeTrackerCommands {
                 .withStyle(ChatFormatting.YELLOW)
                 .append(
                     Component.literal(" - Show link status")
+                        .withStyle(ChatFormatting.GRAY)
+                )
+        )
+        source.sendFeedback(
+            Component.literal("  /dyetracker renew")
+                .withStyle(ChatFormatting.YELLOW)
+                .append(
+                    Component.literal(" - Renew your sync login now")
                         .withStyle(ChatFormatting.GRAY)
                 )
         )

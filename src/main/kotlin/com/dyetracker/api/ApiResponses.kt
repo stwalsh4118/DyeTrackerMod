@@ -33,6 +33,14 @@ data class SyncRngDataRequest(
 )
 
 /**
+ * Response from POST /api/v1/auth/link-code
+ */
+@Serializable
+data class LinkCodeResponse(
+    val code: String
+)
+
+/**
  * Response from POST /api/v1/auth/start-verify
  */
 @Serializable

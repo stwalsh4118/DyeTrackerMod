@@ -194,10 +194,12 @@ object ConfigManager {
     }
 
     /**
-     * Updates the configuration with new values and saves to disk.
+     * Updates the configuration with new values and saves to disk. Synchronized: settings change on
+     * the client thread while logins are saved on background ones.
      *
      * @param updater A function that receives the current config and returns the updated config.
      */
+    @Synchronized
     fun update(updater: (ModConfig) -> ModConfig) {
         config = updater(config)
         ThemeState.apply(config)

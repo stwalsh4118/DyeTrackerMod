@@ -1,6 +1,7 @@
 package com.dyetracker.client
 
 import com.dyetracker.DyeTrackerMod
+import com.dyetracker.auth.LoginRenewer
 import com.dyetracker.config.ConfigManager
 import com.dyetracker.discord.DiscordPresence
 import com.dyetracker.discord.SkyBlockTracker
@@ -78,6 +79,7 @@ class DyeTrackerModClient : ClientModInitializer {
         DyeProgressPoller.start()
         SkyBlockTracker.register()
         SessionTicker.register()
+        LoginRenewer.register()
         DiscordPresence.start()
         SpotifyPoller.start()
         // Tick and join listeners only: MCEF is first touched when the player turns YouTube on, or

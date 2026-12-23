@@ -10,6 +10,8 @@ import com.dyetracker.api.HistoryResponse
 import com.dyetracker.api.PlayerAchievementEntry
 import com.dyetracker.api.ProfileSummary
 import com.dyetracker.auth.AccountVerification
+import com.dyetracker.auth.LoginRenewer
+import com.dyetracker.auth.LoginResult
 import com.dyetracker.client.currentScreen
 import com.dyetracker.client.showScreen
 import com.dyetracker.DyeTrackerMod
@@ -186,6 +188,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
      */
     private enum class SettingsKey(val hasField: Boolean = false) {
         ACCOUNT,
+        LOGIN,
         SYNC,
         ROTATION,
         DYE_WIDGETS,
@@ -977,6 +980,7 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
                 AccountVerification.unlink()
                 showRowMessage(SettingsKey.ACCOUNT, UNLINKED_TEXT, UiTheme.Colors.TEXT_SUBTLE)
             }
+            SettingsKey.LOGIN -> renewFromSettings()
             SettingsKey.SYNC -> syncFromSettings()
             SettingsKey.ROTATION ->
                 RotationPlacementEditor.setVisible(RotationWidgetConfig.WIDGET_ID, !rotationVisible())
@@ -1076,6 +1080,26 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
                     )
                     result.success -> showRowMessage(SettingsKey.SYNC, SYNCED_TEXT, UiTheme.Colors.ACCENT_SECONDARY)
                     else -> showRowMessage(SettingsKey.SYNC, result.message, UiTheme.Colors.STATUS_ERROR)
+                }
+            }
+        }
+    }
+
+    /** Renews the sync login now, as `/dyetracker renew` does, and shows the outcome in its row. */
+    private fun renewFromSettings() {
+        showRowMessage(SettingsKey.LOGIN, RENEWING_TEXT, UiTheme.Colors.TEXT_SUBTLE)
+        LoginRenewer.renewNowAsync().whenComplete { result, error ->
+            Minecraft.getInstance().execute {
+                if (closed) return@execute
+                when {
+                    error != null -> showRowMessage(
+                        SettingsKey.LOGIN,
+                        unexpectedErrorMessage(error),
+                        UiTheme.Colors.STATUS_ERROR,
+                    )
+                    result is LoginResult.Failed ->
+                        showRowMessage(SettingsKey.LOGIN, result.message, UiTheme.Colors.STATUS_ERROR)
+                    else -> showRowMessage(SettingsKey.LOGIN, RENEWED_TEXT, UiTheme.Colors.ACCENT_SECONDARY)
                 }
             }
         }
@@ -1676,6 +1700,9 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
             if (SyncManager.isSyncPending()) SYNC_PENDING_SUFFIX else ""
         return listOfNotNull(
             account,
+            LoginRenewer.default.timeLeftText()?.let { timeLeft ->
+                SettingsRow(SettingsKey.LOGIN, LOGIN_LABEL, timeLeft, RENEW_LABEL)
+            },
             SettingsRow(
                 SettingsKey.SYNC,
                 SYNC_LABEL,
@@ -2604,6 +2631,14 @@ class DyeTrackerMenuScreen(openOnSettings: Boolean = false) : Screen(Component.l
 
         private const val ACCOUNT_LABEL = "Account"
         private const val SYNC_LABEL = "Sync"
+
+        /** The row saying how long the sync login has left, listed while linked. */
+        private const val LOGIN_LABEL = "Sync login"
+        private const val RENEW_LABEL = "Renew"
+
+        /** The Sync login row's message while a renewal runs, and after one that worked. */
+        private const val RENEWING_TEXT = "Renewing..."
+        private const val RENEWED_TEXT = "Renewed."
         private const val ROTATION_LABEL = "Rotation widget"
         private const val DYE_WIDGETS_LABEL = "Dye widgets"
         private const val GIFS_LABEL = "GIF overlays"

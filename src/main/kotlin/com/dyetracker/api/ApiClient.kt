@@ -1,6 +1,7 @@
 package com.dyetracker.api
 
 import com.dyetracker.DyeTrackerMod
+import com.dyetracker.auth.LoginRenewer
 import com.dyetracker.config.ConfigManager
 import com.dyetracker.data.DyeCollection
 import com.dyetracker.data.DyeRemovals
@@ -67,19 +68,54 @@ object ApiClient {
     }
 
     /**
-     * Get the auth token from config if available.
+     * Send the JSON request [build] makes with the saved login, or return `null` while there is
+     * none. The login is renewed first when it is due, and the request is sent again with a new
+     * one when the server refuses it.
      */
-    private fun getAuthHeader(): String? {
-        val token = ConfigManager.config.authToken
-        return if (token.isNotEmpty()) "Bearer $token" else null
+    private fun sendWithLogin(build: () -> HttpRequest.Builder): HttpResponse<String>? {
+        LoginRenewer.default.renewIfDue()
+        val token = savedToken() ?: return null
+        val response = sendWithToken(token, build)
+        if (response.statusCode() != HttpURLConnection.HTTP_UNAUTHORIZED) return response
+        if (!LoginRenewer.default.renewRefused(token)) return response
+        return savedToken()?.let { sendWithToken(it, build) } ?: response
     }
 
-    /**
-     * Add auth header to request builder if token is available.
-     */
-    private fun HttpRequest.Builder.withAuth(): HttpRequest.Builder {
-        getAuthHeader()?.let { header(AUTH_HEADER, it) }
-        return this
+    private fun savedToken(): String? = ConfigManager.config.authToken.ifEmpty { null }
+
+    private fun sendWithToken(token: String, build: () -> HttpRequest.Builder): HttpResponse<String> {
+        val request = build()
+            .header("Content-Type", CONTENT_TYPE_JSON)
+            .header(AUTH_HEADER, "Bearer $token")
+            .build()
+        return httpClient.send(request, HttpResponse.BodyHandlers.ofString())
+    }
+
+    /** Ask for a link code, as the website does, to renew the login with. */
+    fun createLinkCode(): ApiResult<LinkCodeResponse> {
+        val url = "${ConfigManager.config.apiUrl}/api/v1/auth/link-code"
+
+        DyeTrackerMod.info("API: POST {}", url)
+
+        return try {
+            val request = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .timeout(Duration.ofSeconds(POST_REQUEST_TIMEOUT_SECONDS))
+                .build()
+
+            val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
+            DyeTrackerMod.info("API: Response status={}", response.statusCode())
+
+            if (response.statusCode() == HttpURLConnection.HTTP_OK) {
+                ApiResult.Success(json.decodeFromString<LinkCodeResponse>(response.body()))
+            } else {
+                errorResult(response.body(), response.statusCode())
+            }
+        } catch (e: Exception) {
+            DyeTrackerMod.error("link-code exception", e)
+            ApiResult.Error("Network error: ${e.message}")
+        }
     }
 
     /**
@@ -90,7 +126,7 @@ object ApiClient {
         val url = "${ConfigManager.config.apiUrl}/api/v1/auth/start-verify"
         val body = """{"code":"$code"}"""
 
-        DyeTrackerMod.info("API: POST {} (code={})", url, code)
+        DyeTrackerMod.info("API: POST {}", url)
 
         return try {
             val request = HttpRequest.newBuilder()
@@ -125,7 +161,7 @@ object ApiClient {
         val url = "${ConfigManager.config.apiUrl}/api/v1/auth/complete-verify"
         val body = """{"code":"$code","username":"$username"}"""
 
-        DyeTrackerMod.info("API: POST {} (code={}, username={})", url, code, username)
+        DyeTrackerMod.info("API: POST {} (username={})", url, username)
 
         return try {
             val request = HttpRequest.newBuilder()
@@ -154,10 +190,10 @@ object ApiClient {
     }
 
     /**
-     * Verify the current auth token by calling /auth/me.
+     * Verify [token] by calling /auth/me.
      * Returns user info if token is valid.
      */
-    fun getMe(): ApiResult<AuthMeResponse> {
+    fun getMe(token: String): ApiResult<AuthMeResponse> {
         val url = "${ConfigManager.config.apiUrl}/api/v1/auth/me"
 
         DyeTrackerMod.info("API: GET {} (verifying token)", url)
@@ -165,13 +201,10 @@ object ApiClient {
         return try {
             val request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
-                .header("Content-Type", CONTENT_TYPE_JSON)
-                .withAuth()
                 .GET()
                 .timeout(Duration.ofSeconds(GET_REQUEST_TIMEOUT_SECONDS))
-                .build()
 
-            val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
+            val response = sendWithToken(token) { request }
             DyeTrackerMod.info("API: Response status={}", response.statusCode())
 
             if (response.statusCode() == 200) {
@@ -214,21 +247,16 @@ object ApiClient {
         DyeTrackerMod.info("API: POST {} (syncing RNG data)", url)
 
         return try {
-            val authHeader = getAuthHeader()
-            if (authHeader == null) {
+            val response = sendWithLogin {
+                HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .timeout(Duration.ofSeconds(POST_REQUEST_TIMEOUT_SECONDS))
+            }
+            if (response == null) {
                 DyeTrackerMod.warn("syncRngData: No auth token available")
                 return ApiResult.Error("Not authenticated", 401)
             }
-
-            val request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .header("Content-Type", CONTENT_TYPE_JSON)
-                .header(AUTH_HEADER, authHeader)
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .timeout(Duration.ofSeconds(30))
-                .build()
-
-            val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
             DyeTrackerMod.info("API: Response status={}", response.statusCode())
 
             if (response.statusCode() == 200) {
@@ -268,21 +296,16 @@ object ApiClient {
         DyeTrackerMod.info("API: POST {} (syncing dye collection, {} dyes)", url, collection.dyes.size)
 
         return try {
-            val authHeader = getAuthHeader()
-            if (authHeader == null) {
+            val response = sendWithLogin {
+                HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .timeout(Duration.ofSeconds(POST_REQUEST_TIMEOUT_SECONDS))
+            }
+            if (response == null) {
                 DyeTrackerMod.warn("syncDyeCollection: No auth token available")
                 return ApiResult.Error("Not authenticated", 401)
             }
-
-            val request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .header("Content-Type", CONTENT_TYPE_JSON)
-                .header(AUTH_HEADER, authHeader)
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .timeout(Duration.ofSeconds(30))
-                .build()
-
-            val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
             DyeTrackerMod.info("API: Response status={}", response.statusCode())
 
             if (response.statusCode() == 200) {
@@ -317,21 +340,16 @@ object ApiClient {
         )
 
         return try {
-            val authHeader = getAuthHeader()
-            if (authHeader == null) {
+            val response = sendWithLogin {
+                HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .timeout(Duration.ofSeconds(POST_REQUEST_TIMEOUT_SECONDS))
+            }
+            if (response == null) {
                 DyeTrackerMod.warn("pushRotation: No auth token available")
                 return ApiResult.Error("Not authenticated", 401)
             }
-
-            val httpRequest = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .header("Content-Type", CONTENT_TYPE_JSON)
-                .header(AUTH_HEADER, authHeader)
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .timeout(Duration.ofSeconds(30))
-                .build()
-
-            val response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString())
             DyeTrackerMod.info("API: Response status={}", response.statusCode())
 
             if (response.statusCode() == 200) {
@@ -790,18 +808,11 @@ object ApiClient {
         build: () -> HttpRequest.Builder,
     ): ApiResult<T> {
         return try {
-            val authHeader = getAuthHeader()
-            if (authHeader == null) {
+            val response = sendWithLogin(build)
+            if (response == null) {
                 DyeTrackerMod.warn("{}: No auth token available", label)
                 return ApiResult.Error("Not authenticated", 401)
             }
-
-            val httpRequest = build()
-                .header("Content-Type", CONTENT_TYPE_JSON)
-                .header(AUTH_HEADER, authHeader)
-                .build()
-
-            val response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString())
             DyeTrackerMod.info("API: Response status={}", response.statusCode())
 
             if (response.statusCode() == successStatus) {
