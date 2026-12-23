@@ -13,6 +13,16 @@ private const val UNEXPECTED_ERROR_PREFIX = "Unexpected error: "
 internal fun unexpectedErrorMessage(e: Throwable): String =
     "$UNEXPECTED_ERROR_PREFIX${e.message ?: e.javaClass.simpleName}"
 
+/** [call]'s result, or an exception it throws as an [ApiClient.ApiResult.Error] ([unexpectedErrorMessage]). */
+internal fun <T> callCatching(call: () -> ApiClient.ApiResult<T>): ApiClient.ApiResult<T> =
+    try {
+        call()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        ApiClient.ApiResult.Error(unexpectedErrorMessage(e))
+    }
+
 /** What [TabFetch] does with a posted result ([TabFetch.dispositionOf]). */
 enum class PostedResult {
     /** The newest fetch, for the profile shown, while open: it becomes Loaded or Failed. */
@@ -128,13 +138,7 @@ class TabFetch<T>(
         state = cached?.let { FetchState.Loaded(profileId, it.value, it.fetchedAtMs, RefreshStatus.REFRESHING) }
             ?: FetchState.Loading(profileId)
         job = scope.launch {
-            val result = try {
-                call()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                ApiClient.ApiResult.Error(unexpectedErrorMessage(e))
-            }
+            val result = callCatching(call)
             post {
                 when (dispositionOf(myRequest, profileId)) {
                     PostedResult.DROP -> return@post

@@ -7,6 +7,7 @@ import com.dyetracker.data.DyeRemovals
 import com.dyetracker.data.PlayerRngData
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpClient
@@ -34,12 +35,35 @@ object ApiClient {
     /** Per-request timeout for the read-side GET calls. */
     private const val GET_REQUEST_TIMEOUT_SECONDS = 15L
 
+    /** Per-request timeout for the session write calls (start, stop, tick, settle, delete). */
+    private const val POST_REQUEST_TIMEOUT_SECONDS = 30L
+
+    /** The grind-session routes (PBI 89), all owner only. */
+    private const val SESSIONS_PATH = "/api/v1/sessions"
+
+    /** How many past sessions one `GET /api/v1/sessions` page asks for. */
+    private const val SESSION_LIST_LIMIT = 50
+
+    /** The stop `reason` for a session ended because the player left the server. */
+    private const val DISCONNECTED_REASON = "disconnected"
+
+    /** An empty JSON body, for a POST that takes no fields. */
+    private const val EMPTY_JSON_BODY = "{}"
+
+    /** The message of an error response whose body isn't the API's error JSON. */
+    private const val UNKNOWN_ERROR_MESSAGE = "Unknown error"
+
     /**
      * Result of an API call.
      */
     sealed class ApiResult<out T> {
         data class Success<T>(val data: T) : ApiResult<T>()
-        data class Error(val message: String, val statusCode: Int = 0) : ApiResult<Nothing>()
+
+        /**
+         * A failed call: its [message], the HTTP [statusCode] (0 for a network error) and the
+         * response's `error` [code] (e.g. `SESSION_OPEN`) when the body carried one.
+         */
+        data class Error(val message: String, val statusCode: Int = 0, val code: String? = null) : ApiResult<Nothing>()
     }
 
     /**
@@ -573,18 +597,252 @@ object ApiClient {
     }
 
     /**
+     * Start a grind session with `POST /api/v1/sessions` (201 → the new session). Requires
+     * authentication. A 409 with code `SESSION_OPEN` means one is already running. Never throws —
+     * returns [ApiResult.Error] on another status / network failure.
+     */
+    fun startSession(request: SessionStartRequest): ApiResult<SessionDetail> {
+        val url = "${ConfigManager.config.apiUrl}$SESSIONS_PATH"
+
+        DyeTrackerMod.info(
+            "API: POST {} (starting session, profile={}, {} focus dye(s))",
+            url,
+            request.profileId,
+            request.focusDyes.size,
+        )
+
+        return sendAuthed("startSession", HttpURLConnection.HTTP_CREATED) {
+            HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .POST(HttpRequest.BodyPublishers.ofString(json.encodeToString(request)))
+                .timeout(Duration.ofSeconds(POST_REQUEST_TIMEOUT_SECONDS))
+        }
+    }
+
+    /**
+     * Fetch the player's running grind session from `GET /api/v1/sessions/current` (its `session`
+     * is null when none is running). Requires authentication. Never throws — returns
+     * [ApiResult.Error] on non-200 / network failure.
+     */
+    fun fetchCurrentSession(): ApiResult<CurrentSessionResponse> {
+        val url = "${ConfigManager.config.apiUrl}$SESSIONS_PATH/current"
+
+        DyeTrackerMod.info("API: GET {} (fetching current session)", url)
+
+        return sendAuthed("fetchCurrentSession", HttpURLConnection.HTTP_OK) {
+            HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .GET()
+                .timeout(Duration.ofSeconds(GET_REQUEST_TIMEOUT_SECONDS))
+        }
+    }
+
+    /**
+     * End grind session [id] with `POST /api/v1/sessions/:id/stop` (200 → the ended session).
+     * Requires authentication. A 404 `SESSION_NOT_FOUND` or 409 `SESSION_ENDED` means it is
+     * already gone. Never throws — returns [ApiResult.Error] on another status / network failure.
+     */
+    fun stopSession(id: Long): ApiResult<SessionDetail> {
+        val url = "${ConfigManager.config.apiUrl}$SESSIONS_PATH/$id/stop"
+
+        DyeTrackerMod.info("API: POST {} (stopping session)", url)
+
+        return sendAuthed("stopSession", HttpURLConnection.HTTP_OK) {
+            HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .POST(HttpRequest.BodyPublishers.ofString(EMPTY_JSON_BODY))
+                .timeout(Duration.ofSeconds(POST_REQUEST_TIMEOUT_SECONDS))
+        }
+    }
+
+    /**
+     * Tick running grind session [id] with `POST /api/v1/sessions/:id/tick` (200 → the session,
+     * with a new capture unless the last was under 4 minutes ago). Requires authentication. A 404
+     * `SESSION_NOT_FOUND` or 409 `SESSION_ENDED` means it no longer runs. Never throws — returns
+     * [ApiResult.Error] on another status / network failure.
+     */
+    fun tickSession(id: Long): ApiResult<SessionDetail> {
+        val url = "${ConfigManager.config.apiUrl}$SESSIONS_PATH/$id/tick"
+
+        DyeTrackerMod.info("API: POST {} (ticking session)", url)
+
+        return sendAuthed("tickSession", HttpURLConnection.HTTP_OK) {
+            HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .POST(HttpRequest.BodyPublishers.ofString(EMPTY_JSON_BODY))
+                .timeout(Duration.ofSeconds(POST_REQUEST_TIMEOUT_SECONDS))
+        }
+    }
+
+    /**
+     * End grind session [id] because the player left the server, with `POST
+     * /api/v1/sessions/:id/stop` and `{ "reason": "disconnected", "endedAt": endedAtMs }` (200 →
+     * the ended session, no capture). Requires authentication. A 404 `SESSION_NOT_FOUND` or 409
+     * `SESSION_ENDED` means it is already gone. Never throws — returns [ApiResult.Error] on
+     * another status / network failure.
+     */
+    fun stopSessionDisconnected(id: Long, endedAtMs: Long): ApiResult<SessionDetail> {
+        val url = "${ConfigManager.config.apiUrl}$SESSIONS_PATH/$id/stop"
+        val body = json.encodeToString(SessionStopRequest(DISCONNECTED_REASON, endedAtMs))
+
+        DyeTrackerMod.info("API: POST {} (stopping disconnected session, endedAt={})", url, endedAtMs)
+
+        return sendAuthed("stopSessionDisconnected", HttpURLConnection.HTTP_OK) {
+            HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .timeout(Duration.ofSeconds(POST_REQUEST_TIMEOUT_SECONDS))
+        }
+    }
+
+    /**
+     * Settle stopped grind session [id] with `POST /api/v1/sessions/:id/settle` (200 → the ended
+     * session, with its final capture). Requires authentication. A 409 `SESSION_NOT_SETTLEABLE`
+     * means it isn't finalizing. Never throws — returns [ApiResult.Error] on another status /
+     * network failure.
+     */
+    fun settleSession(id: Long): ApiResult<SessionDetail> {
+        val url = "${ConfigManager.config.apiUrl}$SESSIONS_PATH/$id/settle"
+
+        DyeTrackerMod.info("API: POST {} (settling session)", url)
+
+        return sendAuthed("settleSession", HttpURLConnection.HTTP_OK) {
+            HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .POST(HttpRequest.BodyPublishers.ofString(EMPTY_JSON_BODY))
+                .timeout(Duration.ofSeconds(POST_REQUEST_TIMEOUT_SECONDS))
+        }
+    }
+
+    /**
+     * Fetch a page of the player's past grind sessions from `GET /api/v1/sessions?limit=50`, newest
+     * started first, only those started before [before] when given (the last page's
+     * [SessionListResponse.nextBefore]). Requires authentication. Never throws — returns
+     * [ApiResult.Error] on non-200 / network failure.
+     */
+    fun fetchSessions(before: Long?): ApiResult<SessionListResponse> {
+        val url = "${ConfigManager.config.apiUrl}$SESSIONS_PATH?limit=$SESSION_LIST_LIMIT" +
+            (before?.let { "&before=$it" } ?: "")
+
+        DyeTrackerMod.info("API: GET {} (fetching sessions)", url)
+
+        return sendAuthed("fetchSessions", HttpURLConnection.HTTP_OK) {
+            HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .GET()
+                .timeout(Duration.ofSeconds(GET_REQUEST_TIMEOUT_SECONDS))
+        }
+    }
+
+    /**
+     * Fetch grind session [id] with its gains from `GET /api/v1/sessions/:id`. Requires
+     * authentication. A 404 `SESSION_NOT_FOUND` means it isn't the player's (or is gone). Never
+     * throws — returns [ApiResult.Error] on another status / network failure.
+     */
+    fun fetchSession(id: Long): ApiResult<SessionDetail> {
+        val url = "${ConfigManager.config.apiUrl}$SESSIONS_PATH/$id"
+
+        DyeTrackerMod.info("API: GET {} (fetching session)", url)
+
+        return sendAuthed("fetchSession", HttpURLConnection.HTTP_OK) {
+            HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .GET()
+                .timeout(Duration.ofSeconds(GET_REQUEST_TIMEOUT_SECONDS))
+        }
+    }
+
+    /**
+     * Delete grind session [id] with `DELETE /api/v1/sessions/:id` (204, no body). Requires
+     * authentication. A 404 means it is already gone. Never throws — returns [ApiResult.Error] on
+     * another status / network failure.
+     */
+    fun deleteSession(id: Long): ApiResult<Unit> {
+        val url = "${ConfigManager.config.apiUrl}$SESSIONS_PATH/$id"
+
+        DyeTrackerMod.info("API: DELETE {} (deleting session)", url)
+
+        return sendAuthedDecoding("deleteSession", HttpURLConnection.HTTP_NO_CONTENT, decode = {}) {
+            HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .DELETE()
+                .timeout(Duration.ofSeconds(POST_REQUEST_TIMEOUT_SECONDS))
+        }
+    }
+
+    /** [sendAuthedDecoding] with a [successStatus] body decoded as [T]. */
+    private inline fun <reified T> sendAuthed(
+        label: String,
+        successStatus: Int,
+        noinline build: () -> HttpRequest.Builder,
+    ): ApiResult<T> = sendAuthedDecoding(label, successStatus, { json.decodeFromString<T>(it) }, build)
+
+    /**
+     * Send the authenticated JSON request [build] makes and [decode] a [successStatus] body.
+     * No token → `Error("Not authenticated", 401)` without a request; another status →
+     * [errorResult]; a network failure → `Error("Network error: …")`. [label] names the call in
+     * the log.
+     */
+    private fun <T> sendAuthedDecoding(
+        label: String,
+        successStatus: Int,
+        decode: (String) -> T,
+        build: () -> HttpRequest.Builder,
+    ): ApiResult<T> {
+        return try {
+            val authHeader = getAuthHeader()
+            if (authHeader == null) {
+                DyeTrackerMod.warn("{}: No auth token available", label)
+                return ApiResult.Error("Not authenticated", 401)
+            }
+
+            val httpRequest = build()
+                .header("Content-Type", CONTENT_TYPE_JSON)
+                .header(AUTH_HEADER, authHeader)
+                .build()
+
+            val response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString())
+            DyeTrackerMod.info("API: Response status={}", response.statusCode())
+
+            if (response.statusCode() == successStatus) {
+                val data = decode(response.body())
+                DyeTrackerMod.info("API: {} success", label)
+                ApiResult.Success(data)
+            } else {
+                val error = errorResult(response.body(), response.statusCode())
+                DyeTrackerMod.warn("{} failed: {} ({}, {})", label, error.message, error.statusCode, error.code)
+                error
+            }
+        } catch (e: Exception) {
+            DyeTrackerMod.error("$label exception", e)
+            ApiResult.Error("Network error: ${e.message}")
+        }
+    }
+
+    /**
+     * The [ApiResult.Error] for a non-success response: the error JSON's `message` and `error`
+     * code, or [UNKNOWN_ERROR_MESSAGE] and no code when [body] isn't the API's error JSON.
+     */
+    internal fun errorResult(body: String, statusCode: Int): ApiResult.Error {
+        val error = decodeError(body)
+        return ApiResult.Error(error?.message ?: UNKNOWN_ERROR_MESSAGE, statusCode, error?.error)
+    }
+
+    /**
      * URL-encode a single path segment. [URLEncoder] targets query strings (space → `+`), so
      * `+` is rewritten to `%20` for correct path-segment semantics.
      */
     private fun encodePathSegment(segment: String): String =
         URLEncoder.encode(segment, StandardCharsets.UTF_8).replace("+", "%20")
 
-    private fun parseError(body: String): String {
+    private fun parseError(body: String): String = decodeError(body)?.message ?: UNKNOWN_ERROR_MESSAGE
+
+    /** [body] as the API's error JSON, or `null` when it isn't one. */
+    private fun decodeError(body: String): ApiErrorResponse? {
         return try {
-            val errorResponse = json.decodeFromString<ApiErrorResponse>(body)
-            errorResponse.message
+            json.decodeFromString<ApiErrorResponse>(body)
         } catch (e: Exception) {
-            "Unknown error"
+            null
         }
     }
 }

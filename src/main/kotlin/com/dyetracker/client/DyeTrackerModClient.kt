@@ -13,6 +13,8 @@ import com.dyetracker.overlay.OverlayDecoder
 import com.dyetracker.overlay.OverlayDownloader
 import com.dyetracker.rotation.DyeSpriteLoader
 import com.dyetracker.rotation.RotationHudFeature
+import com.dyetracker.session.SessionHudFeature
+import com.dyetracker.session.SessionTicker
 import com.dyetracker.spotify.SpotifyHudFeature
 import com.dyetracker.spotify.SpotifyIconLoader
 import com.dyetracker.spotify.SpotifyPoller
@@ -68,11 +70,13 @@ class DyeTrackerModClient : ClientModInitializer {
         SpotifyIconLoader.register()
         SpotifyHudFeature.register()
         YoutubeHudFeature.register()
+        SessionHudFeature.register()
         EditModeKeybind.register()
         MenuKeybind.register()
         YoutubeKeys.register()
         DyeProgressPoller.start()
         SkyBlockTracker.register()
+        SessionTicker.register()
         DiscordPresence.start()
         SpotifyPoller.start()
         // Tick and join listeners only: MCEF is first touched when the player turns YouTube on, or

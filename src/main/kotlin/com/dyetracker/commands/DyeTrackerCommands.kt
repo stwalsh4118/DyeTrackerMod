@@ -17,6 +17,13 @@ import com.dyetracker.overlay.OverlayAddPipeline
 import com.dyetracker.rotation.DyeSprites
 import com.dyetracker.rotation.RotationPlacementEditor
 import com.dyetracker.rotation.RotationWidgetConfig
+import com.dyetracker.session.FocusArg
+import com.dyetracker.session.GrindSessions
+import com.dyetracker.session.SESSION_FOCUS_DYES
+import com.dyetracker.session.SESSION_REPLACE_SUBCOMMAND
+import com.dyetracker.session.SESSION_USAGE
+import com.dyetracker.session.focusWordStart
+import com.dyetracker.session.parseFocusArg
 import com.dyetracker.spotify.SpotifyActions
 import com.dyetracker.spotify.SpotifyConstants
 import com.dyetracker.spotify.SpotifyHelpRenderer
@@ -36,6 +43,8 @@ import com.dyetracker.youtube.youtubeOffLine
 import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
+import com.mojang.brigadier.suggestion.Suggestions
+import com.mojang.brigadier.suggestion.SuggestionsBuilder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,6 +58,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.ChatFormatting
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.concurrent.CompletableFuture
 
 /**
  * Registers client-side commands for the DyeTracker mod.
@@ -88,6 +98,9 @@ object DyeTrackerCommands {
 
     /** IO scope for the async dye-widget add command (profile resolution). */
     private val dyeCommandScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** The `start` / `replace` argument: space-separated focus dye ids. */
+    private const val SESSION_DYES_ARG = "dyes"
 
     /**
      * Register all commands via the ClientCommandRegistrationCallback.
@@ -464,6 +477,68 @@ object DyeTrackerCommands {
                         }
                 )
                 .then(
+                    ClientCommands.literal("session")
+                        .then(
+                            ClientCommands.literal("start")
+                                .then(
+                                    ClientCommands.argument(SESSION_DYES_ARG, StringArgumentType.greedyString())
+                                        .suggests { _, builder -> suggestFocusDyes(builder) }
+                                        .executes { context ->
+                                            handleSessionStart(
+                                                context.source,
+                                                StringArgumentType.getString(context, SESSION_DYES_ARG),
+                                                replace = false,
+                                            )
+                                            1
+                                        }
+                                )
+                                .executes { context ->
+                                    handleSessionStart(context.source, "", replace = false)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal(SESSION_REPLACE_SUBCOMMAND)
+                                .then(
+                                    ClientCommands.argument(SESSION_DYES_ARG, StringArgumentType.greedyString())
+                                        .suggests { _, builder -> suggestFocusDyes(builder) }
+                                        .executes { context ->
+                                            handleSessionStart(
+                                                context.source,
+                                                StringArgumentType.getString(context, SESSION_DYES_ARG),
+                                                replace = true,
+                                            )
+                                            1
+                                        }
+                                )
+                                .executes { context ->
+                                    handleSessionStart(context.source, "", replace = true)
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("stop")
+                                .executes { context ->
+                                    GrindSessions.stop { context.source.sendFeedback(it) }
+                                    1
+                                }
+                        )
+                        .then(
+                            ClientCommands.literal("status")
+                                .executes { context ->
+                                    GrindSessions.status { context.source.sendFeedback(it) }
+                                    1
+                                }
+                        )
+                        // Bare `/dyetracker session` prints the usage.
+                        .executes { context ->
+                            context.source.sendFeedback(
+                                Component.literal("Usage: $SESSION_USAGE").withStyle(ChatFormatting.YELLOW)
+                            )
+                            1
+                        }
+                )
+                .then(
                     ClientCommands.literal("spotify")
                         .then(
                             ClientCommands.literal("help")
@@ -682,6 +757,33 @@ object DyeTrackerCommands {
                 }
         )
     }
+
+    /**
+     * `/dyetracker session start|replace [dyes]`: an unknown dye id stops it with `Unknown dye: <id>`;
+     * otherwise [GrindSessions] starts (or, with [replace], ends the running one and starts) a
+     * session with those focus dyes.
+     */
+    private fun handleSessionStart(source: FabricClientCommandSource, rawDyes: String, replace: Boolean) {
+        when (val focus = parseFocusArg(rawDyes)) {
+            is FocusArg.Unknown -> source.sendFeedback(
+                Component.literal("Unknown dye: ${focus.id}").withStyle(ChatFormatting.RED)
+            )
+            is FocusArg.Dyes -> {
+                val feedback: (Component) -> Unit = { source.sendFeedback(it) }
+                if (replace) GrindSessions.replace(focus.ids, feedback) else GrindSessions.start(focus.ids, feedback)
+            }
+        }
+    }
+
+    /**
+     * Suggest the ids of the dyes a session can focus ([SESSION_FOCUS_DYES]) for the last word of
+     * the `start` / `replace` argument.
+     */
+    private fun suggestFocusDyes(builder: SuggestionsBuilder): CompletableFuture<Suggestions> =
+        SharedSuggestionProvider.suggest(
+            SESSION_FOCUS_DYES.map { it.dyeId },
+            builder.createOffset(builder.start + focusWordStart(builder.remaining)),
+        )
 
     private fun handleGifAddCommand(source: FabricClientCommandSource, rawUrl: String) {
         if (rawUrl.trim().isEmpty()) {

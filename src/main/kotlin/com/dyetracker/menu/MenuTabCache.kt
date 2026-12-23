@@ -4,6 +4,7 @@ import com.dyetracker.api.AchievementsResponse
 import com.dyetracker.api.CollectionResponse
 import com.dyetracker.api.HistoryDyeSeriesResponse
 import com.dyetracker.api.HistoryResponse
+import com.dyetracker.api.SessionListResponse
 
 /** A value kept in a [SessionCache], with when it was fetched (epoch ms). */
 data class Cached<T>(val value: T, val fetchedAtMs: Long)
@@ -52,3 +53,12 @@ val HISTORY_CACHE = SessionCache<HistoryResponse>()
  * profile id passed in is [historySeriesKey]'s `"$profileId|${period.apiValue}|$dyeId"`.
  */
 val HISTORY_SERIES_CACHE = SessionCache<HistoryDyeSeriesResponse>()
+
+/** The profile id [SESSIONS_CACHE] and the past-sessions fetch use: sessions span every profile. */
+internal const val PAST_SESSIONS_KEY = "sessions"
+
+/**
+ * The Sessions tab's first page of past sessions for the whole game session, per linked account
+ * (the "username" passed in is its uuid) under [PAST_SESSIONS_KEY].
+ */
+val SESSIONS_CACHE = SessionCache<SessionListResponse>()

@@ -4,6 +4,7 @@ import com.dyetracker.data.DyeRotation
 import com.dyetracker.dyeprogress.DyeProgressWidgetConfig
 import com.dyetracker.overlay.GifOverlayConfig
 import com.dyetracker.rotation.RotationWidgetConfig
+import com.dyetracker.session.SessionWidgetConfig
 import com.dyetracker.spotify.SpotifyWidgetConfig
 import com.dyetracker.ui.theme.HUD_PANEL_ALPHA_DEFAULT
 import com.dyetracker.ui.theme.ThemePresets
@@ -173,6 +174,13 @@ data class ModConfig(
      * this field load unchanged. See PBI-83.
      */
     val youtubeWidget: YoutubeWidgetConfig? = null,
+
+    /**
+     * Placement (position/scale/visibility) of the singleton session HUD widget. Null until first
+     * seeded; the session HUD feature seeds a default on startup, and existing config files without
+     * this field load unchanged. See PBI-89.
+     */
+    val sessionWidget: SessionWidgetConfig? = null,
 ) {
     companion object {
         const val DEFAULT_API_URL = "https://dye-tracker-api.seanwalsh4118-7a3.workers.dev"
