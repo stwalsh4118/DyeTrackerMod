@@ -157,6 +157,7 @@ class DyeProgressWidgetViewTest {
         assertEquals("Wild Strawberry", DyeProgressWidgetView.humanizeDyeId("wild_strawberry"))
         assertEquals("Matcha", DyeProgressWidgetView.humanizeDyeId("matcha"))
         assertEquals("Pure Black", DyeProgressWidgetView.humanizeDyeId("pure_black"))
+        assertEquals("Brass", DyeProgressWidgetView.humanizeDyeId("copper")) // renamed; the id stayed (PBI 98)
     }
 
     // --- cardChrome (background/border toggles) ------------------------------

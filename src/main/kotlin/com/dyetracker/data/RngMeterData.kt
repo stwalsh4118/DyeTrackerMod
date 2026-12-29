@@ -27,19 +27,19 @@ data class ArchfiendDyeData(
 
 /**
  * Garden visitor rarity tiers.
- * Each tier has different Copper Dye drop rates.
+ * Each tier has different Brass Dye drop rates.
  */
 @Serializable
 enum class VisitorRarity {
     UNCOMMON,   // 1/100,000 drop rate
-    RARE,       // 1/20,000 drop rate
-    LEGENDARY,  // 1/4,000 drop rate
-    MYTHIC,     // 1/800 drop rate
+    RARE,       // 1/50,000 drop rate
+    LEGENDARY,  // 1/25,000 drop rate
+    MYTHIC,     // 1/5,000 drop rate
     SPECIAL     // 1/500 drop rate
 }
 
 /**
- * Copper Dye tracking data.
+ * Brass Dye tracking data (Copper Dye until SkyBlock 0.28; the id and JSON keys stay `copper`).
  *
  * PBI 42: holds a full snapshot of every Garden visitor seen, grouped by rarity tier,
  * read from the in-game Visitor's Logbook GUI (not just accepted offers). The

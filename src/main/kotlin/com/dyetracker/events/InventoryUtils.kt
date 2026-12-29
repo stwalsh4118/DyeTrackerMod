@@ -19,7 +19,7 @@ sealed class InventoryType {
     data object CommissionMilestones : InventoryType()
     data object VincentDyeCollection : InventoryType()
     data object VincentDyeRotation : InventoryType()
-    // PBI 42: Garden "Visitor's Logbook" GUI — Copper Dye is sourced from every visitor seen.
+    // PBI 42: Garden "Visitor's Logbook" GUI — Brass Dye (id `copper`) is sourced from every visitor seen.
     data object VisitorLogbook : InventoryType()
     // PBI 66: SkyBlock "Brewing Stand" GUI — Mocha Dye is sourced from each brewed potion taken out.
     data object BrewingStand : InventoryType()
@@ -169,7 +169,7 @@ object InventoryUtils {
         "bone" to "bone",
         "carmine" to "carmine",
         "celadon" to "celadon",
-        "copper" to "copper",
+        "brass" to "copper", // "Copper Dye" until SkyBlock 0.28; the id stays
         "cyclamen" to "cyclamen",
         "dark purple" to "dark_purple",
         "dung" to "dung",
@@ -207,6 +207,9 @@ object InventoryUtils {
         "treasure" to "treasure",
         "warden" to "warden"
     )
+
+    /** Names a dye had before Hypixel renamed it. They still resolve but are never shown. */
+    private val FORMER_DYE_NAME_TO_ID = mapOf("copper" to "copper")
 
     /**
      * The dye IDs the compendium/rotation parser can resolve (values of [DYE_DISPLAY_NAME_TO_ID]).
@@ -256,17 +259,25 @@ object InventoryUtils {
 
     /**
      * Resolve a dye item's display name to its dye ID, or null if the item is not a recognized
-     * dye. Strips formatting + the " Dye" suffix and looks up [DYE_DISPLAY_NAME_TO_ID].
+     * dye.
      */
-    private fun resolveDyeId(itemStack: ItemStack): String? {
-        val rawName = itemStack.hoverName?.string ?: return null
+    private fun resolveDyeId(itemStack: ItemStack): String? =
+        itemStack.hoverName?.string?.let(::dyeIdForItemName)
+
+    /**
+     * The dye ID for an item's display name (`§6Brass Dye` -> `copper`), or null for any other item.
+     * Strips formatting + the " Dye" suffix and looks up [DYE_DISPLAY_NAME_TO_ID], then
+     * [FORMER_DYE_NAME_TO_ID].
+     */
+    fun dyeIdForItemName(rawName: String): String? {
         val cleanName = stripFormatting(rawName)
         val dyeName = if (cleanName.endsWith(DYE_ITEM_SUFFIX)) {
             cleanName.dropLast(DYE_ITEM_SUFFIX.length)
         } else {
             cleanName
         }
-        return DYE_DISPLAY_NAME_TO_ID[dyeName.lowercase()]
+        val key = dyeName.lowercase()
+        return DYE_DISPLAY_NAME_TO_ID[key] ?: FORMER_DYE_NAME_TO_ID[key]
     }
 
     /**

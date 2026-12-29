@@ -1742,18 +1742,18 @@ object DyeTrackerCommands {
             )
         }
 
-        // Show copper dye visitors seen (per-tier snapshot from the Visitor's Logbook)
+        // Show Brass dye (id `copper`) visitors seen (per-tier snapshot from the Visitor's Logbook)
         data.copperDye?.let { dye ->
             source.sendFeedback(
-                Component.literal("Copper Dye:")
+                Component.literal("Brass Dye:")
                     .withStyle(ChatFormatting.GOLD)
             )
             // Display drop rates for each rarity tier
             val dropRates = mapOf(
                 "UNCOMMON" to "1/100,000",
-                "RARE" to "1/20,000",
-                "LEGENDARY" to "1/4,000",
-                "MYTHIC" to "1/800",
+                "RARE" to "1/50,000",
+                "LEGENDARY" to "1/25,000",
+                "MYTHIC" to "1/5,000",
                 "SPECIAL" to "1/500"
             )
             for ((rarity, count) in dye.visitorsSeen) {

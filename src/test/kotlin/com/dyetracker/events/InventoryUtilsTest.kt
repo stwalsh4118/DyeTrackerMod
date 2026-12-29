@@ -19,6 +19,14 @@ import kotlin.test.assertTrue
 class InventoryUtilsTest {
 
     @Test
+    fun `Brass Dye and its former name Copper Dye both resolve to the copper id (PBI 98)`() {
+        for (name in listOf("Brass Dye", "§6Brass Dye", "Copper Dye", "§6Copper Dye")) {
+            assertEquals("copper", InventoryUtils.dyeIdForItemName(name), name)
+        }
+        assertNull(InventoryUtils.dyeIdForItemName("Raw Copper"))
+    }
+
+    @Test
     fun `dropped count is returned`() {
         assertEquals(3, InventoryUtils.extractOwnedCount(listOf("You've dropped: 3")))
     }

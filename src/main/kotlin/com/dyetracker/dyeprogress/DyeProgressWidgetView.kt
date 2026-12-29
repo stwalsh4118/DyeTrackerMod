@@ -139,11 +139,12 @@ object DyeProgressWidgetView {
         }
     }
 
-    /** Turn a snake_case dye id into a Title-Case label, e.g. `wild_strawberry` → `Wild Strawberry`. */
+    /** The dye's catalog name (`copper` → `Brass`); an unknown id is title-cased (`some_dye` → `Some Dye`). */
     fun humanizeDyeId(dyeId: String): String =
-        dyeId.split('_')
-            .filter { it.isNotEmpty() }
-            .joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+        DyeCatalog.byId(dyeId)?.displayName
+            ?: dyeId.split('_')
+                .filter { it.isNotEmpty() }
+                .joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
 
     /** Resolved card fill + border for the background/border toggles (pure; see [cardChrome]). */
     data class CardChrome(val background: Int, val border: Int?)

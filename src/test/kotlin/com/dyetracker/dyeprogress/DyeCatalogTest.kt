@@ -32,6 +32,14 @@ class DyeCatalogTest {
     }
 
     @Test
+    fun `the renamed copper dye is listed once, as Brass, and found by either name (PBI 98)`() {
+        val brass = DyeOption("copper", "Brass")
+        assertEquals(listOf(brass), DyeCatalog.all.filter { it.dyeId == "copper" })
+        assertEquals(listOf(brass), DyeCatalog.filter("brass"))
+        assertEquals(listOf(brass), DyeCatalog.filter("copper"))
+    }
+
+    @Test
     fun `empty query returns all options`() {
         assertEquals(DyeCatalog.all.size, DyeCatalog.filter("").size)
         assertEquals(DyeCatalog.all.size, DyeCatalog.filter("   ").size)
